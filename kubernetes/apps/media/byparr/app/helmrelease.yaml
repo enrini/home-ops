@@ -54,9 +54,9 @@ spec:
             resources:
               requests:
                 cpu: 100m
-                memory: 256Mi
+                memory: 512Mi
               limits:
-                memory: 1Gi
+                memory: 2Gi
     service:
       app:
         ports:
@@ -67,3 +67,9 @@ spec:
         type: emptyDir
         globalMounts:
           - path: /tmp
+      shm:
+        type: emptyDir
+        medium: Memory
+        sizeLimit: 512Mi
+        globalMounts:
+          - path: /dev/shm
