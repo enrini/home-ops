@@ -13,6 +13,8 @@ spec:
     controllers:
       unpackerr:
         strategy: RollingUpdate
+        annotations:
+          reloader.stakater.com/auto: "true"
         initContainers:
           init-dirs:
             image:
@@ -57,15 +59,37 @@ spec:
               tag: 1.0.1
             env:
               TZ: Europe/London
-              UN_FOLDERS_0_PATH: /data/torrents
-              UN_FOLDERS_0_EXTRACT_ISOS: "true"
-              UN_FOLDERS_0_DELETE_ORIGINAL: "false"
-              UN_FOLDERS_0_DELETE_AFTER: 10m
-              # Optional: add *arr API hooks via SOPS secret if you also want queue-driven extraction:
-              # UN_RADARR_0_URL: http://radarr.media.svc.cluster.local:7878
-              # UN_RADARR_0_PATHS_0: /data/torrents
-              # UN_SONARR_0_URL: http://sonarr.media.svc.cluster.local:8989
-              # UN_SONARR_0_PATHS_0: /data/torrents
+              UN_WEBSERVER_LISTEN_ADDR: ""
+              UN_RADARR_0_URL: http://radarr.media.svc.cluster.local:7878
+              UN_RADARR_0_API_KEY:
+                valueFrom:
+                  secretKeyRef:
+                    name: arr-api-keys
+                    key: RADARR_API_KEY
+              UN_RADARR_0_PATHS_0: /data/torrents/movies
+              UN_SONARR_0_NAME: Sonarr
+              UN_SONARR_0_URL: http://sonarr.media.svc.cluster.local:8989
+              UN_SONARR_0_API_KEY:
+                valueFrom:
+                  secretKeyRef:
+                    name: arr-api-keys
+                    key: SONARR_API_KEY
+              UN_SONARR_0_PATHS_0: /data/torrents/tv
+              UN_SONARR_1_NAME: Sonarr Anime
+              UN_SONARR_1_URL: http://sonarr-anime.media.svc.cluster.local:8989
+              UN_SONARR_1_API_KEY:
+                valueFrom:
+                  secretKeyRef:
+                    name: arr-api-keys
+                    key: SONARR_ANIME_API_KEY
+              UN_SONARR_1_PATHS_0: /data/torrents/anime
+              UN_LIDARR_0_URL: http://lidarr.media.svc.cluster.local:8686
+              UN_LIDARR_0_API_KEY:
+                valueFrom:
+                  secretKeyRef:
+                    name: arr-api-keys
+                    key: LIDARR_API_KEY
+              UN_LIDARR_0_PATHS_0: /data/torrents/music
             securityContext:
               allowPrivilegeEscalation: false
               readOnlyRootFilesystem: true

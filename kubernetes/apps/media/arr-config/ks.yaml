@@ -8,6 +8,8 @@ spec:
   dependsOn:
     - name: tofu-controller
       namespace: flux-system
+    - name: plex
+    - name: plex-auto-languages
     - name: prowlarr
     - name: radarr
     - name: sonarr

@@ -27,6 +27,10 @@ spec:
         - SONARR_ANIME_API_KEY
         - LIDARR_API_KEY
     - kind: Secret
+      name: plex-auto-languages-secret
+      varsKeys:
+        - PLEX_TOKEN
+    - kind: Secret
       name: arr-api-keys
       varsKeys:
         - SABNZBD_API_KEY

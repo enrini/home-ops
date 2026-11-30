@@ -23,6 +23,9 @@ spec:
               QUI__HOST: 0.0.0.0
               QUI__PORT: &port 7476
               QUI__DATA_DIR: /config
+              QUI__LOG_LEVEL: info
+              QUI__CHECK_FOR_UPDATES: "false"
+              QUI__DISABLE_SELF_UPDATE: "true"
             probes:
               liveness: &probes
                 enabled: true

@@ -8,6 +8,8 @@ spec:
   dependsOn:
     - name: postgres
     - name: plex
+    - name: radarr
+    - name: sonarr
   interval: 1h
   path: ./kubernetes/apps/media/bazarr/app
   postBuild:

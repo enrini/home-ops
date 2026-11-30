@@ -26,6 +26,21 @@ resource "sonarr_download_client_sabnzbd" "tv" {
   remove_failed_downloads    = true
 }
 
+resource "sonarr_notification_plex" "tv" {
+  name                               = "Plex"
+  host                               = "plex.media.svc.cluster.local"
+  port                               = 32400
+  use_ssl                            = false
+  auth_token                         = var.PLEX_TOKEN
+  update_library                     = true
+  on_download                        = true
+  on_upgrade                         = true
+  on_rename                          = true
+  on_series_delete                   = true
+  on_episode_file_delete             = true
+  on_episode_file_delete_for_upgrade = true
+}
+
 resource "sonarr_root_folder" "anime" {
   provider = sonarr.anime
   path     = "/data/media/anime"
@@ -55,4 +70,20 @@ resource "sonarr_download_client_sabnzbd" "anime" {
   tv_category                = "anime"
   remove_completed_downloads = true
   remove_failed_downloads    = true
+}
+
+resource "sonarr_notification_plex" "anime" {
+  provider                           = sonarr.anime
+  name                               = "Plex"
+  host                               = "plex.media.svc.cluster.local"
+  port                               = 32400
+  use_ssl                            = false
+  auth_token                         = var.PLEX_TOKEN
+  update_library                     = true
+  on_download                        = true
+  on_upgrade                         = true
+  on_rename                          = true
+  on_series_delete                   = true
+  on_episode_file_delete             = true
+  on_episode_file_delete_for_upgrade = true
 }

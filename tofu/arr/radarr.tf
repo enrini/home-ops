@@ -25,3 +25,18 @@ resource "radarr_download_client_sabnzbd" "sabnzbd" {
   remove_completed_downloads = true
   remove_failed_downloads    = true
 }
+
+resource "radarr_notification_plex" "plex" {
+  name                             = "Plex"
+  host                             = "plex.media.svc.cluster.local"
+  port                             = 32400
+  use_ssl                          = false
+  auth_token                       = var.PLEX_TOKEN
+  update_library                   = true
+  on_download                      = true
+  on_upgrade                       = true
+  on_rename                        = true
+  on_movie_delete                  = true
+  on_movie_file_delete             = true
+  on_movie_file_delete_for_upgrade = true
+}

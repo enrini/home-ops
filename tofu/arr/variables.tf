@@ -23,6 +23,11 @@ variable "LIDARR_API_KEY" {
   sensitive = true
 }
 
+variable "PLEX_TOKEN" {
+  type      = string
+  sensitive = true
+}
+
 variable "SABNZBD_API_KEY" {
   type      = string
   sensitive = true
