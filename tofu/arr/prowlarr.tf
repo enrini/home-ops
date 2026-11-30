@@ -14,10 +14,12 @@ resource "prowlarr_indexer_proxy_flaresolverr" "byparr" {
 }
 
 resource "prowlarr_indexer_proxy_http" "vpn" {
-  name = "VPN"
-  host = "qbittorrent.media.svc.cluster.local"
-  port = 8888
-  tags = [prowlarr_tag.vpn.id]
+  name     = "VPN"
+  host     = "qbittorrent.media.svc.cluster.local"
+  port     = 8888
+  username = ""
+  password = ""
+  tags     = [prowlarr_tag.vpn.id]
 }
 
 resource "prowlarr_application_radarr" "radarr" {
