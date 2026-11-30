@@ -7,4 +7,5 @@ resources:
   - ./secret.sops.yaml
   - ./pvc.yaml
   - ./httproute.yaml
+  - ./referencegrant.yaml
   - ./helmrelease.yaml

@@ -21,6 +21,8 @@ spec:
             env:
               TZ: Europe/London
               PROWLARR__APP__INSTANCENAME: Prowlarr
+              PROWLARR__AUTH__METHOD: External
+              PROWLARR__AUTH__REQUIRED: DisabledForLocalAddresses
               PROWLARR__AUTH__APIKEY:
                 valueFrom:
                   secretKeyRef:
