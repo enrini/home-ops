@@ -23,6 +23,7 @@ resource "authentik_provider_oauth2" "grafana" {
   client_id          = var.GRAFANA_CLIENT_ID
   client_secret      = var.GRAFANA_CLIENT_SECRET
   client_type        = "confidential"
+  grant_types        = ["authorization_code", "refresh_token"]
   authorization_flow = data.authentik_flow.default_authorization_flow.id
   invalidation_flow  = data.authentik_flow.default_invalidation_flow.id
   signing_key        = data.authentik_certificate_key_pair.generated.id
