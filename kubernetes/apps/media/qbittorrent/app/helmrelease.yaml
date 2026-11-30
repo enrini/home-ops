@@ -124,7 +124,8 @@ spec:
               VPN_PORT_FORWARDING: "on"
               VPN_PORT_FORWARDING_UP_COMMAND: >-
                 /bin/sh -c 'wget -O- --retry-connrefused --post-data "json={\"listen_port\":{{ "{{PORTS}}" }}}" http://127.0.0.1:8080/api/v2/app/setPreferences'
-              FIREWALL_INPUT_PORTS: "8080"
+              HTTPPROXY: "on"
+              FIREWALL_INPUT_PORTS: "8080,8888"
               FIREWALL_OUTBOUND_SUBNETS: "10.42.0.0/16,10.43.0.0/16,192.168.1.0/24"
             envFrom:
               - secretRef:
@@ -230,6 +231,8 @@ spec:
         ports:
           http:
             port: *port
+          proxy:
+            port: 8888
     route:
       app:
         hostnames:

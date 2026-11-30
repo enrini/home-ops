@@ -2,11 +2,22 @@ resource "prowlarr_tag" "byparr" {
   label = "byparr"
 }
 
+resource "prowlarr_tag" "vpn" {
+  label = "vpn"
+}
+
 resource "prowlarr_indexer_proxy_flaresolverr" "byparr" {
   name            = "Byparr"
   host            = "http://byparr.media.svc.cluster.local:8191/"
   request_timeout = 60
   tags            = [prowlarr_tag.byparr.id]
+}
+
+resource "prowlarr_indexer_proxy_http" "vpn" {
+  name = "VPN"
+  host = "qbittorrent.media.svc.cluster.local"
+  port = 8888
+  tags = [prowlarr_tag.vpn.id]
 }
 
 resource "prowlarr_application_radarr" "radarr" {
