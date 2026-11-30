@@ -21,6 +21,8 @@ spec:
             env:
               TZ: Europe/London
               RADARR__APP__INSTANCENAME: Radarr
+              RADARR__AUTH__METHOD: External
+              RADARR__AUTH__REQUIRED: DisabledForLocalAddresses
               RADARR__AUTH__APIKEY:
                 valueFrom:
                   secretKeyRef:
