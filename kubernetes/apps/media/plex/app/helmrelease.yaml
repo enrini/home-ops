@@ -25,6 +25,7 @@ spec:
               VERSION: docker
               DOCKER_MODS: ghcr.io/varashi/scaleplex_pms_dockermod:sha-0e6edae
               LOCAL_RELAY_PORT: "32499"
+              SCALEPLEX_PMS_BASE_URL: http://plex-relay.media.svc.cluster.local:32499
               CLIENTFIX_LISTEN_ADDR: ":32498"
               SCALEPLEX_ORCHESTRATOR_URL: http://scaleplex-orchestrator.media.svc.cluster.local:3500
             probes:
@@ -64,6 +65,7 @@ spec:
           - 568
     service:
       app:
+        forceRename: plex
         type: LoadBalancer
         annotations:
           lbipam.cilium.io/ips: "192.168.1.137"
@@ -71,6 +73,11 @@ spec:
         ports:
           http:
             port: *port
+      relay:
+        type: ClusterIP
+        ports:
+          relay:
+            port: 32499
     route:
       app:
         hostnames:
