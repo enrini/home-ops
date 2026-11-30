@@ -1,0 +1,30 @@
+---
+apiVersion: infra.contrib.fluxcd.io/v1alpha2
+kind: Terraform
+metadata:
+  name: authentik-config
+  namespace: security
+spec:
+  interval: 1h
+  retryInterval: 2m
+  approvePlan: auto
+  path: ./tofu/authentik
+  serviceAccountName: tf-runner
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  backendConfig:
+    secretSuffix: authentik-config
+    inClusterConfig: true
+  varsFrom:
+    - kind: Secret
+      name: cluster-secrets
+      varsKeys:
+        - SECRET_DOMAIN
+    - kind: Secret
+      name: authentik-config-secret
+      varsKeys:
+        - AUTHENTIK_TOKEN
+        - GRAFANA_CLIENT_ID
+        - GRAFANA_CLIENT_SECRET

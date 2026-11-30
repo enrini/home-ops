@@ -7,7 +7,8 @@ spec:
   hostnames:
     - "grafana.${SECRET_DOMAIN}"
   parentRefs:
-    - name: envoy-external
+    # Change to envoy-external later when exposing auth & grafana externally via Cloudflare Tunnel
+    - name: envoy-internal
       namespace: network
       sectionName: https
   rules:

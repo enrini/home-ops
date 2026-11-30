@@ -12,3 +12,4 @@ resources:
   - ./resourcequota.yaml
   - ./postgres/ks.yaml
   - ./authentik/ks.yaml
+  - ./authentik-config/ks.yaml
