@@ -1,0 +1,162 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/helm.toolkit.fluxcd.io/helmrelease_v2.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: blocky
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: blocky
+  interval: 1h
+  values:
+    controllers:
+      blocky:
+        replicas: 2
+        strategy: RollingUpdate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        pod:
+          topologySpreadConstraints:
+            - maxSkew: 1
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: ScheduleAnyway
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: blocky
+        containers:
+          app:
+            image:
+              repository: ghcr.io/0xerr0r/blocky
+              tag: v0.29.0
+            env:
+              TZ: Europe/London
+            probes:
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/blocking/status
+                    port: &httpPort 4000
+                  periodSeconds: 10
+                  timeoutSeconds: 2
+                  failureThreshold: 3
+              readiness: *probes
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/blocking/status
+                    port: *httpPort
+                  periodSeconds: 5
+                  failureThreshold: 12
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+            resources:
+              requests:
+                cpu: 50m
+                memory: 128Mi
+              limits:
+                memory: 256Mi
+    defaultPodOptions:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+    configMaps:
+      config:
+        data:
+          config.yml: |-
+            ports:
+              dns: 5353
+              http: 4000
+            log:
+              level: info
+              format: json
+            bootstrapDns:
+              - upstream: tcp+udp:1.1.1.1
+              - upstream: tcp+udp:9.9.9.10
+            upstreams:
+              init:
+                strategy: fast
+              strategy: parallel_best
+              timeout: 2s
+              groups:
+                default:
+                  - https://cloudflare-dns.com/dns-query
+                  - https://dns10.quad9.net/dns-query
+            conditional:
+              mapping:
+                ${SECRET_DOMAIN}: 192.168.1.135
+            caching:
+              minTime: 1m
+              maxTime: 30m
+              prefetching: true
+            prometheus:
+              enable: true
+              path: /metrics
+            # Uncomment below to enable family-safe ad & malware blocking later:
+            # blocking:
+            #   denylists:
+            #     ads:
+            #       - https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/light.txt
+            #   clientGroupsBlock:
+            #     default:
+            #       - ads
+    persistence:
+      config:
+        type: configMap
+        identifier: config
+        globalMounts:
+          - path: /app/config.yml
+            subPath: config.yml
+            readOnly: true
+    service:
+      http:
+        controller: blocky
+        ports:
+          http:
+            port: *httpPort
+      dns-primary:
+        controller: blocky
+        type: LoadBalancer
+        annotations:
+          lbipam.cilium.io/ips: "192.168.1.139"
+        externalTrafficPolicy: Cluster
+        ports:
+          dns-tcp:
+            port: 53
+            targetPort: 5353
+            protocol: TCP
+          dns-udp:
+            port: 53
+            targetPort: 5353
+            protocol: UDP
+      dns-secondary:
+        controller: blocky
+        type: LoadBalancer
+        annotations:
+          lbipam.cilium.io/ips: "192.168.1.140"
+        externalTrafficPolicy: Cluster
+        ports:
+          dns-tcp:
+            port: 53
+            targetPort: 5353
+            protocol: TCP
+          dns-udp:
+            port: 53
+            targetPort: 5353
+            protocol: UDP
+    serviceMonitor:
+      http:
+        serviceName: '{{ include "bjw-s.common.lib.chart.names.fullname" $ }}-http'
+        endpoints:
+          - port: http
+            path: /metrics
+            interval: 1m

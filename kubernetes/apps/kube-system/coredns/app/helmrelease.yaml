@@ -21,6 +21,20 @@ spec:
     replicaCount: 2
     servers:
       - zones:
+          - zone: "${SECRET_DOMAIN}"
+            scheme: dns://
+            use_tcp: true
+        port: 53
+        plugins:
+          - name: errors
+          - name: cache
+            parameters: 30
+          - name: forward
+            parameters: . 192.168.1.135
+          - name: log
+            configBlock: |-
+              class error
+      - zones:
           - zone: .
             scheme: dns://
             use_tcp: true
