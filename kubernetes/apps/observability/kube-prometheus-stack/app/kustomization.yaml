@@ -10,3 +10,4 @@ resources:
   - ./oidc-secret.sops.yaml
   - ./secret.sops.yaml
   - ./storage-alerts.yaml
+  - ./storage-dashboard.yaml

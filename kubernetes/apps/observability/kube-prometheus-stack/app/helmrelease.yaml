@@ -207,9 +207,30 @@ spec:
           searchNamespace: ALL
           label: grafana_dashboard
           labelValue: "1"
+          folderAnnotation: grafana_folder
+          provider:
+            foldersFromFilesStructure: true
         datasources:
           enabled: true
           searchNamespace: ALL
+      dashboardProviders:
+        dashboardproviders.yaml:
+          apiVersion: 1
+          providers:
+            - name: storage
+              orgId: 1
+              folder: Storage
+              type: file
+              disableDeletion: false
+              editable: true
+              options:
+                path: /var/lib/grafana/dashboards/storage
+      dashboards:
+        storage:
+          ceph-cluster:
+            gnetId: 2842
+            revision: 18
+            datasource: Prometheus
       additionalDataSources:
         - name: Loki
           type: loki
