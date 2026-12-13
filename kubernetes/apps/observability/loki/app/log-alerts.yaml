@@ -31,7 +31,10 @@ data:
                   {namespace!="", app!=""}
                   |~ "(?i)\\b(error|exception)\\b"
                   != "level=info"
-                  != "level=debug" [5m]
+                  != "level=debug"
+                  != "component=ruler"
+                  != "caller=compat.go"
+                  != "org_id=fake" [5m]
                 )
               ) > 1
             for: 10m
@@ -45,7 +48,12 @@ data:
               sum by (namespace, app, container) (
                 count_over_time(
                   {namespace!="", app!=""}
-                  |~ "(?i)\\b(panic:|fatal error:|out of memory|segfault|segmentation fault)\\b" [5m]
+                  |~ "(?i)\\b(panic:|fatal error:|out of memory|segfault|segmentation fault)\\b"
+                  != "level=info"
+                  != "level=debug"
+                  != "component=ruler"
+                  != "caller=compat.go"
+                  != "org_id=fake" [5m]
                 )
               ) >= 3
             for: 5m
