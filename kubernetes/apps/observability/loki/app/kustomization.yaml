@@ -6,3 +6,4 @@ resources:
   - ./objectbucketclaim.yaml
   - ./ocirepository.yaml
   - ./helmrelease.yaml
+  - ./log-alerts.yaml

@@ -10,9 +10,108 @@ spec:
   chartRef:
     kind: OCIRepository
     name: kube-prometheus-stack
+  valuesFrom:
+    - kind: Secret
+      name: alertmanager-secret
+      valuesKey: PUSHOVER_USER_KEY
+      targetPath: alertmanagerSecrets.pushoverUserKey
+    - kind: Secret
+      name: alertmanager-secret
+      valuesKey: PUSHOVER_TOKEN
+      targetPath: alertmanagerSecrets.pushoverToken
+    - kind: Secret
+      name: alertmanager-secret
+      valuesKey: SMTP_SMARTHOST
+      targetPath: alertmanagerSecrets.smtpSmarthost
+    - kind: Secret
+      name: alertmanager-secret
+      valuesKey: SMTP_FROM
+      targetPath: alertmanagerSecrets.smtpFrom
+    - kind: Secret
+      name: alertmanager-secret
+      valuesKey: SMTP_TO
+      targetPath: alertmanagerSecrets.smtpTo
+    - kind: Secret
+      name: alertmanager-secret
+      valuesKey: SMTP_USERNAME
+      targetPath: alertmanagerSecrets.smtpUsername
+    - kind: Secret
+      name: alertmanager-secret
+      valuesKey: SMTP_PASSWORD
+      targetPath: alertmanagerSecrets.smtpPassword
   values:
     cleanPrometheusOperatorObjectNames: true
     alertmanager:
+      tplConfig: true
+      config:
+        global:
+          resolve_timeout: 5m
+          smtp_smarthost: '{{ .Values.alertmanagerSecrets.smtpSmarthost }}'
+          smtp_from: '{{ .Values.alertmanagerSecrets.smtpFrom }}'
+          smtp_auth_username: '{{ .Values.alertmanagerSecrets.smtpUsername }}'
+          smtp_auth_password: '{{ .Values.alertmanagerSecrets.smtpPassword }}'
+          smtp_require_tls: true
+        inhibit_rules:
+          - source_matchers:
+              - 'severity = critical'
+            target_matchers:
+              - 'severity =~ warning|info'
+            equal:
+              - 'namespace'
+              - 'alertname'
+          - source_matchers:
+              - 'severity = warning'
+            target_matchers:
+              - 'severity = info'
+            equal:
+              - 'namespace'
+              - 'alertname'
+          - source_matchers:
+              - 'alertname = InfoInhibitor'
+            target_matchers:
+              - 'severity = info'
+            equal:
+              - 'namespace'
+          - target_matchers:
+              - 'alertname = InfoInhibitor'
+        route:
+          group_by:
+            - 'namespace'
+            - 'alertname'
+          group_wait: 30s
+          group_interval: 5m
+          repeat_interval: 12h
+          receiver: 'email'
+          routes:
+            - receiver: 'null'
+              matchers:
+                - 'alertname =~ "Watchdog|InfoInhibitor"'
+            - receiver: 'null'
+              matchers:
+                - 'severity =~ "info|none"'
+            - receiver: 'critical'
+              matchers:
+                - 'severity = "critical"'
+            - receiver: 'email'
+              matchers:
+                - 'severity = "warning"'
+        receivers:
+          - name: 'null'
+          - name: 'email'
+            email_configs:
+              - to: '{{ .Values.alertmanagerSecrets.smtpTo }}'
+                send_resolved: true
+          - name: 'critical'
+            pushover_configs:
+              - user_key: '{{ .Values.alertmanagerSecrets.pushoverUserKey }}'
+                token: '{{ .Values.alertmanagerSecrets.pushoverToken }}'
+                priority: '1'
+                send_resolved: true
+            email_configs:
+              - to: '{{ .Values.alertmanagerSecrets.smtpTo }}'
+                send_resolved: true
+        templates:
+          - '/etc/alertmanager/config/*.tmpl'
       alertmanagerSpec:
         storage:
           volumeClaimTemplate:
@@ -119,6 +218,7 @@ spec:
           url: http://loki-gateway.observability.svc.cluster.local
           jsonData:
             maxLines: 1000
+            manageAlerts: true
       serviceMonitor:
         enabled: true
       resources:
