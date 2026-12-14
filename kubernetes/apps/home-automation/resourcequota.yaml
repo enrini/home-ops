@@ -1,0 +1,8 @@
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: home-automation-storage-quota
+spec:
+  hard:
+    requests.storage: 40Gi

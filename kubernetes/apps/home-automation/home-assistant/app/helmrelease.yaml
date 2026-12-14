@@ -1,0 +1,201 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/helm.toolkit.fluxcd.io/helmrelease_v2.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: home-assistant
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: home-assistant
+  interval: 1h
+  values:
+    controllers:
+      home-assistant:
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        initContainers:
+          init-config:
+            image:
+              repository: ghcr.io/home-operations/home-assistant
+              tag: 2026.12.2
+            command:
+              - python3
+              - -c
+            args:
+              - |
+                import os
+                import pathlib
+                import shutil
+                import urllib.request
+                import zipfile
+
+                config_dir = pathlib.Path("/config")
+                gitops_cfg = pathlib.Path("/gitops/configuration.yaml")
+                target_cfg = config_dir / "configuration.yaml"
+                tmp_cfg = config_dir / "configuration.yaml.tmp"
+                tmp_cfg.write_text(gitops_cfg.read_text(encoding="utf-8"), encoding="utf-8")
+                tmp_cfg.replace(target_cfg)
+
+                for name, default in (
+                    ("automations.yaml", "[]\n"),
+                    ("scripts.yaml", "{}\n"),
+                    ("scenes.yaml", "[]\n"),
+                ):
+                    p = config_dir / name
+                    if not p.exists():
+                        p.write_text(default, encoding="utf-8")
+
+                for d in ("packages", "themes", "custom_components"):
+                    (config_dir / d).mkdir(parents=True, exist_ok=True)
+
+                version = os.environ["HASS_OIDC_AUTH_VERSION"]
+                dest = config_dir / "custom_components" / "auth_oidc"
+                version_file = dest / ".version"
+                if version_file.exists() and version_file.read_text(encoding="utf-8").strip() == version:
+                    raise SystemExit(0)
+
+                zip_path = pathlib.Path("/tmp/hass-oidc-auth.zip")
+                extract_dir = pathlib.Path("/tmp/auth_oidc_extract")
+                staging_dir = config_dir / "custom_components" / "auth_oidc.staging"
+                url = f"https://github.com/christiaangoossens/hass-oidc-auth/releases/download/{version}/hass-oidc-auth.zip"
+
+                try:
+                    urllib.request.urlretrieve(url, zip_path)
+                except Exception as exc:
+                    if (dest / "manifest.json").exists():
+                        print(f"Warning: failed to download auth_oidc {version} ({exc}); keeping existing installation.")
+                        raise SystemExit(0)
+                    raise
+
+                if extract_dir.exists():
+                    shutil.rmtree(extract_dir)
+                extract_dir.mkdir(parents=True, exist_ok=True)
+                with zipfile.ZipFile(zip_path) as zf:
+                    zf.extractall(extract_dir)
+
+                manifests = list(extract_dir.rglob("manifest.json"))
+                if not manifests:
+                    raise RuntimeError("manifest.json not found in hass-oidc-auth archive")
+                src_dir = manifests[0].parent
+
+                if staging_dir.exists():
+                    shutil.rmtree(staging_dir)
+                shutil.copytree(src_dir, staging_dir)
+                (staging_dir / ".version").write_text(f"{version}\n", encoding="utf-8")
+                if dest.exists():
+                    shutil.rmtree(dest)
+                staging_dir.replace(dest)
+            env:
+              TZ: Europe/London
+              HASS_OIDC_AUTH_VERSION: v1.4.0
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+            resources:
+              requests:
+                cpu: 10m
+                memory: 64Mi
+              limits:
+                memory: 256Mi
+        containers:
+          app:
+            image:
+              repository: ghcr.io/home-operations/home-assistant
+              tag: 2026.12.2
+            env:
+              TZ: Europe/London
+              HASS_RECORDER_DB_URL:
+                valueFrom:
+                  secretKeyRef:
+                    name: postgres-home-app
+                    key: uri
+            envFrom:
+              - secretRef:
+                  name: home-assistant-oidc-secret
+            probes:
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /manifest.json
+                    port: &port 8123
+                  periodSeconds: 5
+                  failureThreshold: 60
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /manifest.json
+                    port: *port
+                  periodSeconds: 10
+                  timeoutSeconds: 3
+                  failureThreshold: 3
+              readiness: *probes
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+            resources:
+              requests:
+                cpu: 100m
+                memory: 512Mi
+              limits:
+                memory: 2Gi
+    defaultPodOptions:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 100
+        fsGroup: 100
+        fsGroupChangePolicy: OnRootMismatch
+    service:
+      app:
+        ports:
+          http:
+            port: *port
+    route:
+      app:
+        hostnames:
+          - "{{ .Release.Name }}.${SECRET_DOMAIN}"
+        parentRefs:
+          - name: envoy-internal
+            namespace: network
+            sectionName: https
+        rules:
+          - backendRefs:
+              - identifier: app
+                port: *port
+    persistence:
+      config:
+        type: persistentVolumeClaim
+        storageClass: ceph-block
+        accessMode: ReadWriteOnce
+        size: 10Gi
+        retain: true
+        globalMounts:
+          - path: /config
+      gitops-config:
+        type: configMap
+        name: home-assistant-config
+        advancedMounts:
+          home-assistant:
+            init-config:
+              - path: /gitops
+                readOnly: true
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
+      cache:
+        type: emptyDir
+        globalMounts:
+          - path: /.cache
