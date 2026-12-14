@@ -13,6 +13,8 @@ spec:
     controllers:
       qui:
         strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
         containers:
           app:
             image:
@@ -26,6 +28,13 @@ spec:
               QUI__LOG_LEVEL: info
               QUI__CHECK_FOR_UPDATES: "false"
               QUI__DISABLE_SELF_UPDATE: "true"
+              QUI__OIDC_ENABLED: "true"
+              QUI__OIDC_ISSUER: "https://auth.${SECRET_DOMAIN}/application/o/qui/"
+              QUI__OIDC_REDIRECT_URL: "https://qui.${SECRET_DOMAIN}/api/auth/oidc/callback"
+              QUI__OIDC_DISABLE_BUILT_IN_LOGIN: "true"
+            envFrom:
+              - secretRef:
+                  name: qui-oidc-secret
             probes:
               liveness: &probes
                 enabled: true

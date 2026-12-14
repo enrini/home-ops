@@ -6,5 +6,13 @@ terraform {
       source  = "goauthentik/authentik"
       version = "~> 2026.8"
     }
+    kubernetes = {
+      source  = "hashicorp/kubernetes"
+      version = "~> 2.35"
+    }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.6"
+    }
   }
 }

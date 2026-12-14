@@ -6,3 +6,4 @@ resources:
   - ./ocirepository.yaml
   - ./helmrelease.yaml
   - ./gluetun-secret.sops.yaml
+  - ./securitypolicy.yaml

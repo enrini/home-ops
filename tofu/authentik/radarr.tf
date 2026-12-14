@@ -9,7 +9,7 @@ resource "authentik_provider_proxy" "radarr" {
 resource "authentik_application" "radarr" {
   name               = "Radarr"
   slug               = "radarr"
-  group              = "Media"
+  group              = "Media Management"
   protocol_provider  = authentik_provider_proxy.radarr.id
   meta_launch_url    = "https://radarr.${var.SECRET_DOMAIN}"
   policy_engine_mode = "any"

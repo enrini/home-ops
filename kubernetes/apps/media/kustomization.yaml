@@ -11,6 +11,7 @@ resources:
   - ./namespace.yaml
   - ./resourcequota.yaml
   - ./arr-api-keys.sops.yaml
+  - ./authentik-tf-rbac.yaml
   - ./plex/ks.yaml
   - ./scaleplex/ks.yaml
   - ./postgres/ks.yaml

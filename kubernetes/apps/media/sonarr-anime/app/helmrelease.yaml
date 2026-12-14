@@ -21,6 +21,8 @@ spec:
             env:
               TZ: Europe/London
               SONARR__APP__INSTANCENAME: Sonarr Anime
+              SONARR__AUTH__METHOD: External
+              SONARR__AUTH__REQUIRED: DisabledForLocalAddresses
               SONARR__AUTH__APIKEY:
                 valueFrom:
                   secretKeyRef:

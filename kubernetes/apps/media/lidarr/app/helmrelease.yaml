@@ -21,6 +21,8 @@ spec:
             env:
               TZ: Europe/London
               LIDARR__APP__INSTANCENAME: Lidarr
+              LIDARR__AUTH__METHOD: External
+              LIDARR__AUTH__REQUIRED: DisabledForLocalAddresses
               LIDARR__AUTH__APIKEY:
                 valueFrom:
                   secretKeyRef:

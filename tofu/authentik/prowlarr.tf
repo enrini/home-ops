@@ -13,7 +13,7 @@ resource "authentik_provider_proxy" "prowlarr" {
 resource "authentik_application" "prowlarr" {
   name               = "Prowlarr"
   slug               = "prowlarr"
-  group              = "Media"
+  group              = "Media Management"
   protocol_provider  = authentik_provider_proxy.prowlarr.id
   meta_launch_url    = "https://prowlarr.${var.SECRET_DOMAIN}"
   policy_engine_mode = "any"
