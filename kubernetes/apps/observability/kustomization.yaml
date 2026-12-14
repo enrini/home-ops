@@ -10,6 +10,7 @@ components:
 resources:
   - ./namespace.yaml
   - ./resourcequota.yaml
+  - ./authentik-tf-rbac.yaml
   - ./kube-prometheus-stack/ks.yaml
   - ./loki/ks.yaml
   - ./alloy/ks.yaml

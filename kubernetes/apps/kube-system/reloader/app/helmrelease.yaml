@@ -12,6 +12,7 @@ spec:
     fullnameOverride: reloader
     reloader:
       readOnlyRootFileSystem: true
+      reloadOnCreate: true
       podMonitor:
         enabled: true
         namespace: "{{ .Release.Namespace }}"

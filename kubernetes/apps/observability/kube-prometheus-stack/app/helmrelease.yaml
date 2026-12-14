@@ -154,9 +154,11 @@ spec:
     grafana:
       enabled: true
       fullnameOverride: grafana
-      envFromSecret: grafana-oidc-secret
-      podAnnotations:
+      annotations:
         reloader.stakater.com/auto: "true"
+      envFromSecrets:
+        - name: grafana-oidc-secret
+          optional: true
       admin:
         existingSecret: grafana-admin-secret
         userKey: admin-user

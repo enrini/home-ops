@@ -23,8 +23,6 @@ spec:
       varsKeys:
         - SECRET_DOMAIN
     - kind: Secret
-      name: authentik-config-secret
+      name: authentik-secret
       varsKeys:
-        - AUTHENTIK_TOKEN
-        - GRAFANA_CLIENT_ID
-        - GRAFANA_CLIENT_SECRET
+        - AUTHENTIK_BOOTSTRAP_TOKEN

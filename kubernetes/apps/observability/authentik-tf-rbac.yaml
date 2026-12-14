@@ -1,0 +1,38 @@
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: authentik-tf-oidc-secrets
+  namespace: observability
+rules:
+  - apiGroups:
+      - ""
+    resources:
+      - secrets
+    verbs:
+      - create
+  - apiGroups:
+      - ""
+    resources:
+      - secrets
+    resourceNames:
+      - grafana-oidc-secret
+    verbs:
+      - get
+      - update
+      - patch
+      - delete
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: authentik-tf-oidc-secrets
+  namespace: observability
+subjects:
+  - kind: ServiceAccount
+    name: tf-runner
+    namespace: security
+roleRef:
+  kind: Role
+  name: authentik-tf-oidc-secrets
+  apiGroup: rbac.authorization.k8s.io

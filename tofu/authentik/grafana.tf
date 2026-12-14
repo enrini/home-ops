@@ -18,10 +18,15 @@ data "authentik_property_mapping_provider_scope" "oidc" {
   ]
 }
 
+resource "random_password" "grafana_client_secret" {
+  length  = 48
+  special = false
+}
+
 resource "authentik_provider_oauth2" "grafana" {
   name               = "Grafana"
-  client_id          = var.GRAFANA_CLIENT_ID
-  client_secret      = var.GRAFANA_CLIENT_SECRET
+  client_id          = "grafana"
+  client_secret      = random_password.grafana_client_secret.result
   client_type        = "confidential"
   grant_types        = ["authorization_code", "refresh_token"]
   authorization_flow = data.authentik_flow.default_authorization_flow.id
@@ -56,4 +61,16 @@ resource "authentik_policy_binding" "grafana_admins" {
   target = authentik_application.grafana.uuid
   group  = authentik_group.admins.id
   order  = 1
+}
+
+resource "kubernetes_secret_v1" "grafana_oidc" {
+  metadata {
+    name      = "grafana-oidc-secret"
+    namespace = "observability"
+  }
+
+  data = {
+    GF_AUTH_GENERIC_OAUTH_CLIENT_ID     = authentik_provider_oauth2.grafana.client_id
+    GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET = authentik_provider_oauth2.grafana.client_secret
+  }
 }
