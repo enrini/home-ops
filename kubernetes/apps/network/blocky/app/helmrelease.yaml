@@ -63,9 +63,9 @@ spec:
             resources:
               requests:
                 cpu: 50m
-                memory: 128Mi
-              limits:
                 memory: 256Mi
+              limits:
+                memory: 768Mi
     defaultPodOptions:
       securityContext:
         runAsNonRoot: true
@@ -103,14 +103,35 @@ spec:
             prometheus:
               enable: true
               path: /metrics
-            # Uncomment below to enable family-safe ad & malware blocking later:
-            # blocking:
-            #   denylists:
-            #     ads:
-            #       - https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/light.txt
-            #   clientGroupsBlock:
-            #     default:
-            #       - ads
+            blocking:
+              denylists:
+                ads:
+                  - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/light.txt
+                threats:
+                  - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif.txt
+              # Inline allowlist exceptions (override matching denylist group).
+              # Use literal '|' (not '|-') so the trailing newline marks an inline list rather than a file path:
+              # allowlists:
+              #   ads:
+              #     - |
+              #       example.com
+              #       *.sub.example.com
+              #   threats:
+              #     - |
+              #       false-positive.example.com
+              clientGroupsBlock:
+                default:
+                  - ads
+                  - threats
+              blockType: zeroIp
+              blockTTL: 1m
+              loading:
+                strategy: fast
+                refreshPeriod: 12h
+                downloads:
+                  timeout: 60s
+                  attempts: 3
+                  cooldown: 10s
     persistence:
       config:
         type: configMap
@@ -130,7 +151,7 @@ spec:
         type: LoadBalancer
         annotations:
           lbipam.cilium.io/ips: "192.168.1.139"
-        externalTrafficPolicy: Cluster
+        externalTrafficPolicy: Local
         ports:
           dns-tcp:
             port: 53
@@ -145,7 +166,7 @@ spec:
         type: LoadBalancer
         annotations:
           lbipam.cilium.io/ips: "192.168.1.140"
-        externalTrafficPolicy: Cluster
+        externalTrafficPolicy: Local
         ports:
           dns-tcp:
             port: 53
