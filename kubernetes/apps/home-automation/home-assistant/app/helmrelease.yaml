@@ -25,6 +25,8 @@ spec:
               - -c
             args:
               - |
+                import datetime
+                import json
                 import os
                 import pathlib
                 import shutil
@@ -49,6 +51,49 @@ spec:
 
                 for d in ("packages", "themes", "custom_components"):
                     (config_dir / d).mkdir(parents=True, exist_ok=True)
+
+                storage_dir = config_dir / ".storage"
+                storage_dir.mkdir(parents=True, exist_ok=True)
+                http_overrides = json.loads(
+                    pathlib.Path("/gitops/http.json").read_text(encoding="utf-8")
+                )
+                default_stable = {
+                    "server_port": 8123,
+                    "ssl_peer_certificate_remote": False,
+                    "cors_allowed_origins": ["https://cast.home-assistant.io"],
+                    "login_attempts_threshold": -1,
+                    "ip_ban_enabled": True,
+                    "ssl_profile": "intermediate_v6",
+                    "use_x_frame_options": True,
+                    "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                    "error": None,
+                    "error_message": None,
+                }
+                http_store_path = storage_dir / "http"
+                if http_store_path.exists():
+                    http_store = json.loads(http_store_path.read_text(encoding="utf-8"))
+                else:
+                    http_store = {
+                        "version": 3,
+                        "minor_version": 2,
+                        "key": "http",
+                        "data": {},
+                    }
+                http_data = http_store.setdefault("data", {})
+                stable = http_data.get("stable")
+                if not isinstance(stable, dict):
+                    stable = dict(default_stable)
+                else:
+                    for key, value in default_stable.items():
+                        stable.setdefault(key, value)
+                stable.update(http_overrides)
+                http_data["stable"] = stable
+                http_data["pending"] = None
+                http_data["yaml_migration_done"] = True
+                tmp_http = storage_dir / "http.tmp"
+                tmp_http.write_text(json.dumps(http_store, indent=2) + "\n", encoding="utf-8")
+                os.chmod(tmp_http, 0o600)
+                tmp_http.replace(http_store_path)
 
                 version = os.environ["HASS_OIDC_AUTH_VERSION"]
                 dest = config_dir / "custom_components" / "auth_oidc"
