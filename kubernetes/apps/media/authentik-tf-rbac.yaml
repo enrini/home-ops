@@ -17,6 +17,7 @@ rules:
       - secrets
     resourceNames:
       - qui-oidc-secret
+      - silo-oidc-secret
     verbs:
       - get
       - update

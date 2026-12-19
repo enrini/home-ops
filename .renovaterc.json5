@@ -43,6 +43,12 @@
       ignoreTests: true,
     },
     {
+      description: "Disable automerge for pre-1.0 Silo Server",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["/silo-server/"],
+      automerge: false,
+    },
+    {
       matchUpdateTypes: ["major"],
       addLabels: ["type/major"],
     },

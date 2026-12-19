@@ -1,0 +1,30 @@
+---
+apiVersion: infra.contrib.fluxcd.io/v1alpha2
+kind: Terraform
+metadata:
+  name: silo-config
+  namespace: media
+spec:
+  interval: 1h
+  retryInterval: 2m
+  approvePlan: auto
+  path: ./tofu/silo
+  serviceAccountName: tf-runner
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  backendConfig:
+    secretSuffix: silo-config
+    inClusterConfig: true
+  varsFrom:
+    - kind: Secret
+      name: silo-api-secret
+      varsKeys:
+        - SILO_WEBHOOK_URL
+    - kind: Secret
+      name: arr-api-keys
+      varsKeys:
+        - RADARR_API_KEY
+        - SONARR_API_KEY
+        - SONARR_ANIME_API_KEY

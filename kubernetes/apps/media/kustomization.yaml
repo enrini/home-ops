@@ -14,6 +14,8 @@ resources:
   - ./authentik-tf-rbac.yaml
   - ./plex/ks.yaml
   - ./scaleplex/ks.yaml
+  - ./silo/ks.yaml
+  - ./silo-config/ks.yaml
   - ./postgres/ks.yaml
   - ./qbittorrent/ks.yaml
   - ./qui/ks.yaml

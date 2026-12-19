@@ -142,3 +142,18 @@ spec:
   owner: app
   cluster:
     name: postgres-media
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/postgresql.cnpg.io/database_v1.json
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: silo
+  namespace: media
+spec:
+  name: silo
+  owner: app
+  cluster:
+    name: postgres-media
+  extensions:
+    - name: vector
+      ensure: present

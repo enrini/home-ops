@@ -1,0 +1,189 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: silo-transcode
+  namespace: media
+  labels:
+    app.kubernetes.io/name: silo-transcode
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/name: silo-transcode
+  ports:
+    - name: http
+      port: 8082
+      targetPort: 8082
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: silo-transcode
+  namespace: media
+  labels:
+    app.kubernetes.io/name: silo-transcode
+spec:
+  serviceName: silo-transcode
+  replicas: 3
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: silo-transcode
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: silo-transcode
+    spec:
+      nodeSelector:
+        intel.feature.node.kubernetes.io/gpu: "true"
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: silo-transcode
+              topologyKey: kubernetes.io/hostname
+      terminationGracePeriodSeconds: 120
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 100
+        fsGroup: 100
+        fsGroupChangePolicy: OnRootMismatch
+        supplementalGroups:
+          - 44
+          - 105
+          - 568
+      initContainers:
+        - name: init-node-key
+          image: ghcr.io/silo-server/silo-server:latest@sha256:522e2953b4fbb93940e0e21a4708332eb3ad46f5f2483dad1f480dae72dfb578
+          command:
+            - /usr/local/bin/node
+            - -e
+          args:
+            - |
+              const fs = require("node:fs");
+              const os = require("node:os");
+              const m = os.hostname().match(/-(\d+)$/);
+              if (!m) throw new Error("unexpected hostname: " + os.hostname());
+              const idx = Number(m[1]) + 1;
+              const key = process.env[`SILO_NODE_KEY_${idx}`];
+              if (!key) throw new Error(`missing SILO_NODE_KEY_${idx}`);
+              fs.writeFileSync("/run/silo/node-key", key.trim(), { mode: 0o600 });
+          env:
+            - name: SILO_NODE_KEY_1
+              valueFrom:
+                secretKeyRef:
+                  name: silo-secret
+                  key: SILO_NODE_KEY_1
+            - name: SILO_NODE_KEY_2
+              valueFrom:
+                secretKeyRef:
+                  name: silo-secret
+                  key: SILO_NODE_KEY_2
+            - name: SILO_NODE_KEY_3
+              valueFrom:
+                secretKeyRef:
+                  name: silo-secret
+                  key: SILO_NODE_KEY_3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: runtime
+              mountPath: /run/silo
+      containers:
+        - name: transcode
+          image: ghcr.io/silo-server/silo-server:latest@sha256:522e2953b4fbb93940e0e21a4708332eb3ad46f5f2483dad1f480dae72dfb578
+          command:
+            - /usr/local/bin/silo
+          ports:
+            - name: http
+              containerPort: 8082
+          env:
+            - name: TZ
+              value: Europe/London
+            - name: HOME
+              value: /tmp
+            - name: XDG_CACHE_HOME
+              value: /tmp/.cache
+            - name: MODE
+              value: transcode
+            - name: PORT
+              value: "8082"
+            - name: SILO_CORE_URL
+              value: http://silo.media.svc.cluster.local:8080
+            - name: SILO_NODE_KEY_FILE
+              value: /run/silo/node-key
+            - name: SILO_NODE_SOURCE_ACCESS
+              value: local
+            - name: SILO_NODE_HW_ACCEL
+              value: vaapi
+            - name: SILO_NODE_HW_DEVICE
+              value: /dev/dri/renderD128
+            - name: SILO_NET_TCP_CONGESTION
+              value: "off"
+            - name: SILO_NET_TCP_SEND_BUFFER
+              value: "off"
+          startupProbe:
+            httpGet:
+              path: /api/v1/health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+              gpu.intel.com/i915: 1
+            limits:
+              memory: 4Gi
+              gpu.intel.com/i915: 1
+          volumeMounts:
+            - name: data
+              mountPath: /data
+              readOnly: true
+            - name: runtime
+              mountPath: /run/silo
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: media-data
+        - name: runtime
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
+        - name: tmp
+          emptyDir: {}

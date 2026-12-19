@@ -1,0 +1,50 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: silo-config-files
+data:
+  deployment.yaml: |
+    apiVersion: 1
+    plugins:
+      silo.auth.oidc:
+        version: "0.3.1"
+        config:
+          display_name:
+            value: "Authentik"
+          connection:
+            issuer_url: "https://auth.${SECRET_DOMAIN}/application/o/silo/"
+            client_id:
+              fromEnv: SILO_OIDC_CLIENT_ID
+            client_secret:
+              fromEnv: SILO_OIDC_CLIENT_SECRET
+            request_offline_access: true
+          access:
+            allowed_groups: |
+              authentik Admins
+              admins
+              family
+            admin_groups: |
+              authentik Admins
+              admins
+        auth_binding:
+          capability_id: "oidc"
+          enabled: true
+          default_login: false
+          auto_provision: true
+          callback: "stable"
+  transcode-nodes.yaml: |-
+    apiVersion: 1
+    nodes:
+      silo-transcode-0:
+        url: "http://silo-transcode-0.silo-transcode.media.svc.cluster.local:8082"
+        key:
+          fromEnv: SILO_NODE_KEY_1
+      silo-transcode-1:
+        url: "http://silo-transcode-1.silo-transcode.media.svc.cluster.local:8082"
+        key:
+          fromEnv: SILO_NODE_KEY_2
+      silo-transcode-2:
+        url: "http://silo-transcode-2.silo-transcode.media.svc.cluster.local:8082"
+        key:
+          fromEnv: SILO_NODE_KEY_3
