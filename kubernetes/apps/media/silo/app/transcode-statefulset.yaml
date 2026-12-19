@@ -4,6 +4,8 @@ kind: Service
 metadata:
   name: silo-transcode
   namespace: media
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled
   labels:
     app.kubernetes.io/name: silo-transcode
 spec:
@@ -21,6 +23,8 @@ kind: StatefulSet
 metadata:
   name: silo-transcode
   namespace: media
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled
   labels:
     app.kubernetes.io/name: silo-transcode
 spec:
@@ -68,8 +72,8 @@ spec:
               const m = os.hostname().match(/-(\d+)$/);
               if (!m) throw new Error("unexpected hostname: " + os.hostname());
               const idx = Number(m[1]) + 1;
-              const key = process.env[`SILO_NODE_KEY_${idx}`];
-              if (!key) throw new Error(`missing SILO_NODE_KEY_${idx}`);
+              const key = process.env["SILO_NODE_KEY_" + idx];
+              if (!key) throw new Error("missing SILO_NODE_KEY_" + idx);
               fs.writeFileSync("/run/silo/node-key", key.trim(), { mode: 0o600 });
           env:
             - name: SILO_NODE_KEY_1

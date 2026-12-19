@@ -28,9 +28,10 @@ spec:
                 const fs = require("node:fs");
                 const u = encodeURIComponent(process.env.PG_USER);
                 const p = encodeURIComponent(process.env.PG_PASSWORD);
-                fs.writeFileSync("/run/silo/database-url", `postgres://${u}:${p}@postgres-media-rw.media.svc.cluster.local:5432/silo?sslmode=disable`, { mode: 0o600 });
+                const url = "postgres://" + u + ":" + p + "@postgres-media-rw.media.svc.cluster.local:5432/silo?sslmode=disable";
+                fs.writeFileSync("/run/silo/database-url", url, { mode: 0o600 });
                 for (const dir of ["plugins", "artwork", "compat", "userdb"]) {
-                  fs.mkdirSync(`/var/lib/silo/${dir}`, { recursive: true });
+                  fs.mkdirSync("/var/lib/silo/" + dir, { recursive: true });
                 }
             env:
               PG_USER:
