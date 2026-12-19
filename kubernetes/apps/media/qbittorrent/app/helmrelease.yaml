@@ -234,7 +234,7 @@ spec:
                 cpu: 100m
                 memory: 256Mi
               limits:
-                memory: 2Gi
+                memory: 8Gi
     defaultPodOptions:
       securityContext:
         fsGroup: 100
