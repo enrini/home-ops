@@ -205,7 +205,7 @@ data:
       let jwtToken = "";
 
       if (apiKey) {
-        const test = await silo("/api/v2/libraries?limit=1", {}, apiKey);
+        const test = await silo("/api/v2/libraries", {}, apiKey);
         if (test.ok) {
           log("Existing SILO_API_KEY is valid");
         } else {
@@ -263,7 +263,7 @@ data:
         { name: "TV", type: "series", paths: ["/data/media/tv"], realtime_monitoring: false },
         { name: "Anime", type: "series", paths: ["/data/media/anime"], realtime_monitoring: false },
       ];
-      const libsRes = expectOk(await silo("/api/v2/libraries?limit=100", {}, apiKey), "list libraries");
+      const libsRes = expectOk(await silo("/api/v2/libraries", {}, apiKey), "list libraries");
       const existingLibs = libsRes.json?.items || [];
       for (const desired of desiredLibraries) {
         const cur = existingLibs.find((l) => l.name === desired.name);
@@ -610,7 +610,7 @@ data:
         }
       }
 
-      const routesRes = expectOk(await silo("/api/v2/admin/request-routes?limit=50", {}, apiKey), "list request routes");
+      const routesRes = expectOk(await silo("/api/v2/admin/request-routes", {}, apiKey), "list request routes");
       const animeRoute = (routesRes.json?.items || []).find(
         (r) => !r.is_fallback && r.media_type === "series" && r.name === "Anime"
       );
