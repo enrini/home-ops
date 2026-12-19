@@ -14,8 +14,7 @@ data:
             value: "Authentik"
           connection:
             issuer_url: "https://auth.${SECRET_DOMAIN}/application/o/silo/"
-            client_id:
-              fromEnv: SILO_OIDC_CLIENT_ID
+            client_id: "silo"
             client_secret:
               fromEnv: SILO_OIDC_CLIENT_SECRET
             request_offline_access: true
