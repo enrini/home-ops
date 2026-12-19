@@ -78,6 +78,8 @@ spec:
                 set_ini "BitTorrent" 'Session\DisableAutoTMMByDefault' "false"
                 set_ini "BitTorrent" 'Session\DisableAutoTMMTriggers\CategorySavePathChanged' "false"
                 set_ini "BitTorrent" 'Session\DisableAutoTMMTriggers\DefaultSavePathChanged' "false"
+                set_ini "BitTorrent" 'Session\Interface' "tun0"
+                set_ini "BitTorrent" 'Session\InterfaceName' "tun0"
 
                 cat > "$CONF_DIR/categories.json" <<'EOF'
                 {
@@ -149,7 +151,19 @@ spec:
                   periodSeconds: 5
                   timeoutSeconds: 5
                   failureThreshold: 30
-              liveness: &gluetunProbes
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command:
+                      - /bin/sh
+                      - -c
+                      - /gluetun-entrypoint healthcheck && test -s /tmp/gluetun/forwarded_port
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 6
+              readiness:
                 enabled: true
                 custom: true
                 spec:
@@ -160,7 +174,6 @@ spec:
                   periodSeconds: 15
                   timeoutSeconds: 5
                   failureThreshold: 3
-              readiness: *gluetunProbes
             securityContext:
               runAsUser: 0
               runAsNonRoot: false
