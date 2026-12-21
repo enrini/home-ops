@@ -1,6 +1,9 @@
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
-  extends: ["github>home-operations/renovate-presets#12.0.0"],
+  extends: [
+    "github>home-operations/renovate-presets#12.0.0",
+    "github>home-operations/renovate-presets//apps/cnpg.json5#12.0.0",
+  ],
   ignorePaths: ["template/**"],
   schedule: ["every weekend"],
   lockFileMaintenance: {
@@ -48,6 +51,37 @@
       matchDatasources: ["docker"],
       matchPackageNames: ["/silo-server/"],
       automerge: false,
+    },
+    {
+      description: "Require dashboard approval for PostgreSQL major upgrades",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/cloudnative-pg/postgresql"],
+      matchUpdateTypes: ["major"],
+      dependencyDashboardApproval: true,
+    },
+    {
+      description: "Separate PostgreSQL PRs for home-automation",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/cloudnative-pg/postgresql"],
+      matchFileNames: ["kubernetes/apps/home-automation/postgres/**"],
+      additionalBranchPrefix: "home-automation-",
+      commitMessageSuffix: "[home-automation]",
+    },
+    {
+      description: "Separate PostgreSQL PRs for media",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/cloudnative-pg/postgresql"],
+      matchFileNames: ["kubernetes/apps/media/postgres/**"],
+      additionalBranchPrefix: "media-",
+      commitMessageSuffix: "[media]",
+    },
+    {
+      description: "Separate PostgreSQL PRs for security",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/cloudnative-pg/postgresql"],
+      matchFileNames: ["kubernetes/apps/security/postgres/**"],
+      additionalBranchPrefix: "security-",
+      commitMessageSuffix: "[security]",
     },
     {
       matchUpdateTypes: ["major"],

@@ -6,6 +6,7 @@ metadata:
   name: postgres-media
   namespace: media
 spec:
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie
   instances: 3
   storage:
     size: 5Gi
