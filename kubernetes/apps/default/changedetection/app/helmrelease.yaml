@@ -57,7 +57,7 @@ spec:
                 memory: 1Gi
           browser:
             image:
-              repository: ghcr.io/dgtlmoon/sockpuppetbrowser
+              repository: docker.io/dgtlmoon/sockpuppetbrowser
               tag: 0.0.5
             env:
               TZ: Europe/London

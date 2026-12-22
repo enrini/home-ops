@@ -16,7 +16,10 @@ data:
     import urllib.request
 
     API_BASE = "http://127.0.0.1:5000/api/v1"
-    DATASTORE_FILE = "/datastore/url-watches.json"
+    DATASTORE_FILES = (
+        "/datastore/changedetection.json",
+        "/datastore/url-watches.json",
+    )
     SAMPLE_URLS = {
         "https://news.ycombinator.com",
         "https://changedetection.io/CHANGELOG.txt",
@@ -159,17 +162,18 @@ data:
     def wait_for_api_key(timeout: int = 180) -> str:
         deadline = time.time() + timeout
         while time.time() < deadline:
-            if os.path.exists(DATASTORE_FILE):
-                try:
-                    with open(DATASTORE_FILE, "r", encoding="utf-8") as fh:
-                        data = json.load(fh)
-                    token = data.get("settings", {}).get("application", {}).get("api_access_token")
-                    if token:
-                        return str(token)
-                except Exception as exc:
-                    print(f"Waiting for datastore JSON ({exc})...")
+            for path in DATASTORE_FILES:
+                if os.path.exists(path):
+                    try:
+                        with open(path, "r", encoding="utf-8") as fh:
+                            data = json.load(fh)
+                        token = data.get("settings", {}).get("application", {}).get("api_access_token")
+                        if token:
+                            return str(token)
+                    except Exception as exc:
+                        print(f"Waiting for datastore JSON {path} ({exc})...")
             time.sleep(2)
-        raise RuntimeError(f"Timed out waiting for api_access_token in {DATASTORE_FILE}")
+        raise RuntimeError(f"Timed out waiting for api_access_token in {DATASTORE_FILES}")
 
     def wait_for_api_ready(api_key: str, timeout: int = 120) -> dict:
         deadline = time.time() + timeout
