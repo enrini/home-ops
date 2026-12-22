@@ -149,6 +149,27 @@ data:
                 "notification_title": std_title,
                 "notification_body": std_body,
             },
+            {
+                "url": "https://www.nowinstock.net/uk/computers/videocards/nvidia/rtx5090/",
+                "title": "Crowd-Sourced: NowInStock UK - RTX 5090 (Currys / Amazon / NVIDIA <= £2,100)",
+                "fetch_backend": "html_requests",
+                "time_between_check": {"weeks": 0, "days": 0, "hours": 0, "minutes": 1, "seconds": 5},
+                "trigger_text": [r"/\b(?:in\s+stock|pre-?order)[\s|]{1,25}£\s*(?:1,?[789]\d{2}|2,?0\d{2}|2,?100)(?:\.\d{2})?(?!\d)/i"],
+                "click_title": "Open NowInStock UK 5090",
+                "notification_title": std_title,
+                "notification_body": std_body,
+            },
+            {
+                "url": "https://www.hotstock.io/uk/p/nvidia-rtx-5090",
+                "title": "Crowd-Sourced: HotStock UK - NVIDIA Store RTX 5090 FE (£1,799)",
+                "fetch_backend": "html_requests",
+                "time_between_check": {"weeks": 0, "days": 0, "hours": 0, "minutes": 1, "seconds": 12},
+                "trigger_text": [r"/\bnvidia[\s|]+nvidia\s+rtx\s+5090\s+card[\s|]{1,40}in\s+stock\b/i"],
+                "click_url": NV_PRODUCT_URL,
+                "click_title": "Open NVIDIA UK FE",
+                "notification_title": std_title,
+                "notification_body": std_body,
+            },
         ]
 
         for w in watches:
@@ -257,6 +278,223 @@ data:
         )
         while True:
             time.sleep(86400)
+
+    if __name__ == "__main__":
+        raise SystemExit(main())
+  notify_fe.py: |-
+    import asyncio
+    import json
+    import os
+    import pathlib
+    import sys
+    import time
+    import urllib.parse
+    import urllib.request
+
+    import websockets
+
+    NOTIFY_FE_WS_URL = (
+        "wss://live.jlplen.io/v1/ws"
+        "?locale=en-gb&models=5090&client=website&monitorHealth=1&discoveries=1"
+    )
+    NV_PRODUCT_URL = "https://www.nvidia.com/en-gb/geforce/graphics-cards/50-series/rtx-5090/"
+    NV_MARKETPLACE_FALLBACK_URL = (
+        "https://marketplace.nvidia.com/en-gb/consumer/graphics-cards/"
+        "?locale=en-gb&page=1&limit=12&gpu=RTX%205090"
+    )
+    USER_AGENT = (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/131.0.0.0 Safari/537.36"
+    )
+
+    HEARTBEAT_PATH = pathlib.Path("/tmp/ws_heartbeat")
+    HEARTBEAT_TMP_PATH = pathlib.Path("/tmp/ws_heartbeat.tmp")
+    ALERT_COOLDOWN_SECONDS = 600
+    HEARTBEAT_LOG_INTERVAL_SECONDS = 1800
+
+    def touch_heartbeat() -> None:
+        try:
+            HEARTBEAT_TMP_PATH.write_text(str(time.time()), encoding="utf-8")
+            HEARTBEAT_TMP_PATH.replace(HEARTBEAT_PATH)
+        except Exception as exc:
+            print(f"[notify-fe] WARN: failed updating heartbeat file: {exc}", file=sys.stderr)
+
+    def sanitize_product_url(raw_url: str | None) -> str:
+        if isinstance(raw_url, str) and raw_url.startswith("https://"):
+            return raw_url
+        return NV_PRODUCT_URL
+
+    def send_pushover_alert(
+        user_key: str,
+        token: str,
+        title: str,
+        message: str,
+        url: str,
+        url_title: str,
+    ) -> None:
+        data = urllib.parse.urlencode(
+            {
+                "token": token,
+                "user": user_key,
+                "priority": "1",
+                "title": title,
+                "message": message,
+                "url": url,
+                "url_title": url_title,
+            }
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            "https://api.pushover.net/1/messages.json",
+            data=data,
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                raw = resp.read().decode("utf-8", errors="replace")
+                body = json.loads(raw) if raw.strip() else {}
+                print(
+                    f"[notify-fe] Pushover sent HTTP={resp.status} "
+                    f"status={body.get('status')} request={body.get('request')}"
+                )
+        except Exception as exc:
+            print(f"[notify-fe] ERROR sending Pushover alert: {exc}", file=sys.stderr)
+
+    async def notify_fe_ws_loop(user_key: str, token: str) -> None:
+        backoff = 3
+        active_cooldowns: dict[str, float] = {}
+        last_heartbeat_log = 0.0
+
+        while True:
+            try:
+                async with websockets.connect(
+                    NOTIFY_FE_WS_URL,
+                    additional_headers={
+                        "Origin": "https://notify-fe.plen.io",
+                        "User-Agent": USER_AGENT,
+                    },
+                    ping_interval=25,
+                    ping_timeout=20,
+                    open_timeout=15,
+                ) as ws:
+                    logged_connect = False
+                    while True:
+                        raw = await asyncio.wait_for(ws.recv(), timeout=90)
+                        touch_heartbeat()
+                        packet = json.loads(raw)
+                        if not isinstance(packet, dict):
+                            continue
+                        backoff = 3
+
+                        if packet.get("synthetic") is True:
+                            continue
+
+                        pkt_type = packet.get("type")
+                        pkt_status = packet.get("status")
+                        health_pct = packet.get("monitorHealthPercent")
+                        cards = packet.get("cards") if isinstance(packet.get("cards"), list) else []
+                        card_5090 = next(
+                            (c for c in cards if isinstance(c, dict) and c.get("model") == "5090"),
+                            None,
+                        )
+
+                        now = time.time()
+                        if not logged_connect and pkt_type == "snapshot":
+                            sku = card_5090.get("sku") if card_5090 else "unknown"
+                            avail = card_5090.get("available") if card_5090 else None
+                            c_status = card_5090.get("status") if card_5090 else "unknown"
+                            print(
+                                f"[notify-fe] Connected (locale=en-gb): sku={sku} "
+                                f"available={avail} status={c_status} health={health_pct}%"
+                            )
+                            logged_connect = True
+                            last_heartbeat_log = now
+                        elif now - last_heartbeat_log >= HEARTBEAT_LOG_INTERVAL_SECONDS:
+                            sku = card_5090.get("sku") if card_5090 else "unknown"
+                            avail = card_5090.get("available") if card_5090 else None
+                            c_status = card_5090.get("status") if card_5090 else "unknown"
+                            print(
+                                f"[notify-fe] Heartbeat (locale=en-gb): sku={sku} "
+                                f"available={avail} status={c_status} health={health_pct}% stream={pkt_status}"
+                            )
+                            last_heartbeat_log = now
+
+                        if pkt_status == "offline":
+                            continue
+
+                        if card_5090 is not None:
+                            avail = card_5090.get("available")
+                            c_status = card_5090.get("status")
+                            key = "card:5090"
+                            if avail is False:
+                                active_cooldowns.pop(key, None)
+                            elif avail is True:
+                                should_alert = (
+                                    (pkt_type == "snapshot" and c_status == "healthy")
+                                    or (pkt_type != "snapshot" and c_status not in ("offline", "stale"))
+                                )
+                                if should_alert and (now - active_cooldowns.get(key, 0.0) >= ALERT_COOLDOWN_SECONDS):
+                                    active_cooldowns[key] = now
+                                    target_url = sanitize_product_url(card_5090.get("productUrl"))
+                                    sku = card_5090.get("sku") or "SCANNVGFFE5090"
+                                    print(f"[notify-fe] LIVE DROP DETECTED for {sku} (status={c_status}) -> alerting Pushover")
+                                    await asyncio.to_thread(
+                                        send_pushover_alert,
+                                        user_key,
+                                        token,
+                                        "RTX 5090 FE IN STOCK (Notify-FE UK)",
+                                        (
+                                            f"Notify-FE UK reports {sku} IN STOCK!\n"
+                                            f"Direct link: {target_url}\n"
+                                            f"Fallback: {NV_MARKETPLACE_FALLBACK_URL}"
+                                        ),
+                                        target_url,
+                                        "Buy RTX 5090 FE",
+                                    )
+
+                        if pkt_type == "update" and packet.get("discoveryAlerts"):
+                            discoveries = packet.get("discoveries")
+                            products = discoveries.get("products", []) if isinstance(discoveries, dict) else []
+                            for prod in products:
+                                if not isinstance(prod, dict) or prod.get("available") is not True:
+                                    continue
+                                prod_id = str(prod.get("id", "unknown"))
+                                prod_url = sanitize_product_url(prod.get("productUrl"))
+                                dkey = f"disc:{prod_id}:{prod_url}"
+                                if now - active_cooldowns.get(dkey, 0.0) >= ALERT_COOLDOWN_SECONDS:
+                                    active_cooldowns[dkey] = now
+                                    print(f"[notify-fe] DISCOVERY DROP DETECTED id={prod_id} -> alerting Pushover")
+                                    await asyncio.to_thread(
+                                        send_pushover_alert,
+                                        user_key,
+                                        token,
+                                        "NVIDIA UK FE Discovery IN STOCK (Notify-FE)",
+                                        (
+                                            f"Notify-FE UK discovery product reported IN STOCK (id={prod_id})!\n"
+                                            f"Direct link: {prod_url}\n"
+                                            f"Fallback: {NV_MARKETPLACE_FALLBACK_URL}"
+                                        ),
+                                        prod_url,
+                                        "Open NVIDIA Discovery",
+                                    )
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                touch_heartbeat()
+                print(f"[notify-fe] WebSocket error ({exc}); reconnecting in {backoff}s...")
+                await asyncio.sleep(backoff)
+                backoff = min(backoff * 2, 60)
+
+    def main() -> int:
+        user_key = os.environ.get("PUSHOVER_USER_KEY", "").strip()
+        token = os.environ.get("PUSHOVER_TOKEN", "").strip()
+        if not user_key or not token:
+            print("ERROR: PUSHOVER_USER_KEY or PUSHOVER_TOKEN is missing", file=sys.stderr)
+            return 1
+
+        touch_heartbeat()
+        asyncio.run(notify_fe_ws_loop(user_key, token))
+        return 0
 
     if __name__ == "__main__":
         raise SystemExit(main())

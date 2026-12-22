@@ -94,8 +94,47 @@ spec:
                 memory: 32Mi
               limits:
                 memory: 128Mi
+      notify-fe:
+        strategy: RollingUpdate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        containers:
+          app:
+            image:
+              repository: ghcr.io/dgtlmoon/changedetection.io
+              tag: 0.71.4
+            command:
+              - python3
+              - -u
+              - /scripts/notify_fe.py
+            env:
+              TZ: Europe/London
+            envFrom:
+              - secretRef:
+                  name: changedetection-secret
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command:
+                      - python3
+                      - -c
+                      - import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/ws_heartbeat')<240 else 1)
+                  initialDelaySeconds: 30
+                  periodSeconds: 60
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+            resources:
+              requests:
+                cpu: 5m
+                memory: 32Mi
+              limits:
+                memory: 128Mi
     service:
       app:
+        controller: changedetection
         ports:
           http:
             port: *port
@@ -143,5 +182,9 @@ spec:
         advancedMounts:
           changedetection:
             reconciler:
+              - path: /scripts
+                readOnly: true
+          notify-fe:
+            app:
               - path: /scripts
                 readOnly: true
