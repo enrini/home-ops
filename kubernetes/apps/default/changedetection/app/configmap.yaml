@@ -20,27 +20,43 @@ data:
         "/datastore/changedetection.json",
         "/datastore/url-watches.json",
     )
-    SAMPLE_URLS = {
+
+    PRUNE_URLS = {
         "https://news.ycombinator.com",
         "https://changedetection.io/CHANGELOG.txt",
+        "https://api.store.nvidia.com/partner/v1/feinventory?status=1&skus=NVGFT590&locale=en-gb",
+        "https://marketplace.nvidia.com/en-gb/consumer/graphics-cards/?locale=en-gb&page=1&limit=12&gpu=RTX%205090&manufacturer=NVIDIA",
+        "https://www.overclockers.co.uk/pc-components/graphics-cards/nvidia/rtx-5090?sort=price_asc",
+        "https://www.cclonline.com/pc-components/graphics-cards/filter/t:rtx-5090",
+        "https://www.awd-it.co.uk/components/graphics-cards/nvidia-geforce-rtx-5090-graphics-cards.html?product_list_order=price",
+        "https://www.currys.co.uk/computing/components-and-upgrades/graphics-cards?q=rtx%205090",
     }
 
-    NV_MARKETPLACE_URL = (
-        "https://marketplace.nvidia.com/en-gb/consumer/graphics-cards/"
-        "?locale=en-gb&page=1&limit=12&gpu=RTX%205090&manufacturer=NVIDIA"
+    DEFAULT_HEADERS = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/131.0.0.0 Safari/537.36"
+        ),
+        "Accept-Language": "en-GB,en;q=0.9",
+    }
+
+    NV_PRODUCT_URL = "https://www.nvidia.com/en-gb/geforce/graphics-cards/50-series/rtx-5090/"
+    NV_WTB_API_URL = (
+        "https://api.nvidia.partners/products/v1/where-to-buy"
+        "?url=https://www.nvidia.com/en-gb/geforce/graphics-cards/50-series/rtx-5090/"
     )
 
     J_TITLE = "{{" + " watch_title " + "}}"
     J_URL = "{{" + " watch_url " + "}}"
     J_DIFF = "{{" + " diff_added " + "}}"
-    J_SNAP = "{{" + " current_snapshot " + "}}"
 
     PRICE_RE = r"£\s*(?:1,?[789]\d{2}|2,?0\d{2}|2,?100)(?:\.\d{2})?(?!\d)"
-    NO_OTHER_GPU_PRICE = r"(?:(?!£\s*[1-9],?\d{3})[\s\S]){0,350}?"
+    BEFORE_FIRST_PRICE = r"(?:(?!rtx\s*50\d0|£\s*[1-9],?\d{3})[\s\S]){0,250}?"
+    BEFORE_CTA = r"(?:(?!rtx\s*50\d0)[\s\S]){0,350}?"
     CTA_RE = r"(?:add to basket|add to cart|buy now)"
     CARD_PRICE_IN_STOCK_REGEX = (
-        f"/{PRICE_RE}{NO_OTHER_GPU_PRICE}{CTA_RE}"
-        f"|{CTA_RE}{NO_OTHER_GPU_PRICE}{PRICE_RE}/is"
+        f"/rtx\\s*5090{BEFORE_FIRST_PRICE}{PRICE_RE}{BEFORE_CTA}{CTA_RE}/is"
     )
 
     def build_pushover_url(user_key: str, token: str, target_url: str, url_title: str) -> str:
@@ -59,42 +75,45 @@ data:
         std_title = f"RTX 5090 Alert: {J_TITLE}"
         watches = [
             {
-                "url": "https://api.store.nvidia.com/partner/v1/feinventory?status=1&skus=NVGFT590&locale=en-gb",
-                "title": "NVIDIA UK API - RTX 5090 Founders Edition (£1,799)",
-                "fetch_backend": "html_requests",
-                "time_between_check": {"weeks": 0, "days": 0, "hours": 0, "minutes": 0, "seconds": 45},
-                "trigger_text": [r'/"is_active"\s*:\s*"?true"?/i'],
-                "click_url": NV_MARKETPLACE_URL,
-                "click_title": "Buy RTX 5090 FE",
-                "notification_title": "RTX 5090 FE LIVE (NVIDIA UK API)",
-                "notification_body": f"NVIDIA UK FE API active!\n{NV_MARKETPLACE_URL}\n\n{J_SNAP}",
-            },
-            {
-                "url": NV_MARKETPLACE_URL,
-                "title": "NVIDIA Marketplace UK - RTX 5090 Founders Edition (£1,799)",
+                "url": NV_PRODUCT_URL,
+                "title": "NVIDIA UK - RTX 5090 Founders Edition Page (£1,799)",
                 "fetch_backend": "html_webdriver",
-                "time_between_check": {"weeks": 0, "days": 0, "hours": 0, "minutes": 1, "seconds": 0},
+                "time_between_check": {"weeks": 0, "days": 0, "hours": 0, "minutes": 0, "seconds": 45},
                 "trigger_text": ["/buy now|add to cart|add to basket/i"],
-                "click_url": NV_MARKETPLACE_URL,
-                "click_title": "Open NVIDIA UK FE",
+                "click_url": NV_PRODUCT_URL,
+                "click_title": "Buy RTX 5090 FE (NVIDIA UK)",
                 "notification_title": std_title,
                 "notification_body": std_body,
             },
             {
+                "url": NV_WTB_API_URL,
+                "title": "NVIDIA UK Where-to-Buy API - RTX 5090 Direct Link",
+                "fetch_backend": "html_webdriver",
+                "time_between_check": {"weeks": 0, "days": 0, "hours": 0, "minutes": 0, "seconds": 55},
+                "trigger_text": [r'/"directPurchaseUrl"\s*:\s*"https?:/i'],
+                "click_url": NV_PRODUCT_URL,
+                "click_title": "Open NVIDIA UK RTX 5090",
+                "notification_title": "RTX 5090 Direct Purchase URL Live (NVIDIA UK)",
+                "notification_body": (
+                    "NVIDIA UK Where-to-Buy directPurchaseUrl populated!\n"
+                    f"{NV_PRODUCT_URL}\n\n{J_DIFF}"
+                ),
+            },
+            {
                 "url": "https://www.scan.co.uk/shop/computer-hardware/gpu-nvidia-gaming/geforce-rtx-5090-graphics-cards",
                 "title": "Scan UK - RTX 5090 (<= £2,100 In-Stock)",
-                "fetch_backend": "html_webdriver",
-                "time_between_check": {"weeks": 0, "days": 0, "hours": 0, "minutes": 1, "seconds": 5},
+                "fetch_backend": "html_requests",
+                "time_between_check": {"weeks": 0, "days": 0, "hours": 0, "minutes": 1, "seconds": 0},
                 "trigger_text": [CARD_PRICE_IN_STOCK_REGEX],
                 "click_title": "Open Scan UK 5090",
                 "notification_title": std_title,
                 "notification_body": std_body,
             },
             {
-                "url": "https://www.overclockers.co.uk/pc-components/graphics-cards/nvidia/rtx-5090?sort=price_asc",
+                "url": "https://www.overclockers.co.uk/pc-components/graphics-cards/nvidia-graphics-cards/nvidia-geforce-rtx-5090-graphics-cards?sort=price_asc",
                 "title": "Overclockers UK - RTX 5090 (<= £2,100 In-Stock)",
-                "fetch_backend": "html_webdriver",
-                "time_between_check": {"weeks": 0, "days": 0, "hours": 0, "minutes": 1, "seconds": 12},
+                "fetch_backend": "html_requests",
+                "time_between_check": {"weeks": 0, "days": 0, "hours": 0, "minutes": 1, "seconds": 8},
                 "trigger_text": [CARD_PRICE_IN_STOCK_REGEX],
                 "click_title": "Open Overclockers 5090",
                 "notification_title": std_title,
@@ -104,39 +123,29 @@ data:
                 "url": "https://www.amazon.co.uk/s?k=%22RTX+5090%22&i=computers&rh=n%3A430500031%2Cp_6%3AA3P5ROKL5A1OLE%2Cp_36%3A170000-210000&s=price-asc-rank",
                 "title": "Amazon UK (1st-Party) - RTX 5090 (£1,700-£2,100)",
                 "fetch_backend": "html_webdriver",
-                "time_between_check": {"weeks": 0, "days": 0, "hours": 0, "minutes": 1, "seconds": 18},
-                "trigger_text": [r"/(?=.*rtx\s*5090)[\s\S]*?£\s*(1,?[789]\d{2}|2,?0\d{2}|2,?100)(\.\d{2})?(?!\d)/i"],
+                "time_between_check": {"weeks": 0, "days": 0, "hours": 0, "minutes": 1, "seconds": 15},
+                "trigger_text": [r"/(?=.*rtx\s*5090)[\s\S]*?£\s*(?:1,?[789]\d{2}|2,?0\d{2}|2,?100)(?:\.\d{2})?(?!\d)/i"],
                 "click_title": "Open Amazon UK 5090",
                 "notification_title": std_title,
                 "notification_body": std_body,
             },
             {
-                "url": "https://www.cclonline.com/pc-components/graphics-cards/filter/t:rtx-5090/",
-                "title": "CCL Online - RTX 5090 (<= £2,100 In-Stock)",
-                "fetch_backend": "html_webdriver",
-                "time_between_check": {"weeks": 0, "days": 0, "hours": 0, "minutes": 1, "seconds": 24},
-                "trigger_text": [CARD_PRICE_IN_STOCK_REGEX],
-                "click_title": "Open CCL Online 5090",
-                "notification_title": std_title,
-                "notification_body": std_body,
-            },
-            {
-                "url": "https://www.awd-it.co.uk/components/graphics-cards/nvidia-geforce-rtx-5090-graphics-cards.html?product_list_order=price",
+                "url": "https://www.awd-it.co.uk/components/graphics-cards/nvidia/nvidia-geforce-rtx-50-series.html",
                 "title": "AWD-IT - RTX 5090 (<= £2,100 In-Stock)",
-                "fetch_backend": "html_webdriver",
-                "time_between_check": {"weeks": 0, "days": 0, "hours": 0, "minutes": 1, "seconds": 27},
+                "fetch_backend": "html_requests",
+                "time_between_check": {"weeks": 0, "days": 0, "hours": 0, "minutes": 1, "seconds": 22},
                 "trigger_text": [CARD_PRICE_IN_STOCK_REGEX],
-                "click_title": "Open AWD-IT 5090",
+                "click_title": "Open AWD-IT 50-Series",
                 "notification_title": std_title,
                 "notification_body": std_body,
             },
             {
-                "url": "https://www.currys.co.uk/computing/components-and-upgrades/graphics-cards?q=rtx%205090",
-                "title": "Currys UK - RTX 5090 (<= £2,100 In-Stock)",
-                "fetch_backend": "html_webdriver",
+                "url": "https://www.novatech.co.uk/products/components/nvidiageforcegraphicscards/nvidiartx5090series/",
+                "title": "Novatech UK - RTX 5090 (<= £2,100 In-Stock)",
+                "fetch_backend": "html_requests",
                 "time_between_check": {"weeks": 0, "days": 0, "hours": 0, "minutes": 1, "seconds": 30},
                 "trigger_text": [CARD_PRICE_IN_STOCK_REGEX],
-                "click_title": "Open Currys 5090",
+                "click_title": "Open Novatech 5090",
                 "notification_title": std_title,
                 "notification_body": std_body,
             },
@@ -201,13 +210,13 @@ data:
         by_url: dict[str, str] = {}
         for uuid, info in existing.items():
             url = str(info.get("url", "")).strip()
-            if url.rstrip("/") in SAMPLE_URLS:
+            if url.rstrip("/") in PRUNE_URLS:
                 try:
                     api_request("DELETE", f"/watch/{uuid}", api_key)
-                    print(f"Deleted default sample watch: {url}")
+                    print(f"Deleted obsolete watch: {url}")
                     deleted += 1
                 except urllib.error.HTTPError as exc:
-                    print(f"WARN: failed deleting sample watch {uuid} ({exc.code})")
+                    print(f"WARN: failed deleting watch {uuid} ({exc.code})")
             elif url:
                 by_url[url] = uuid
 
@@ -216,43 +225,35 @@ data:
         synced = 0
         for w in desired:
             url = w["url"]
+            put_payload = {
+                "title": w["title"],
+                "fetch_backend": w["fetch_backend"],
+                "headers": DEFAULT_HEADERS,
+                "time_between_check": w["time_between_check"],
+                "time_between_check_use_default": False,
+                "trigger_text": w["trigger_text"],
+                "notification_urls": w["notification_urls"],
+                "notification_title": w["notification_title"],
+                "notification_body": w["notification_body"],
+                "notification_muted": False,
+            }
             if url not in by_url:
                 status, resp = api_request("POST", "/watch", api_key, {"url": url, "title": w["title"]})
                 uuid = resp.get("uuid")
                 if not uuid:
                     raise RuntimeError(f"POST /watch for {w['title']} did not return uuid (status={status})")
-                put_payload = {
-                    "title": w["title"],
-                    "fetch_backend": w["fetch_backend"],
-                    "time_between_check": w["time_between_check"],
-                    "time_between_check_use_default": False,
-                    "trigger_text": w["trigger_text"],
-                    "notification_urls": w["notification_urls"],
-                    "notification_title": w["notification_title"],
-                    "notification_body": w["notification_body"],
-                    "notification_muted": False,
-                }
                 api_request("PUT", f"/watch/{uuid}", api_key, put_payload)
                 print(f"Created watch [{uuid}]: {w['title']}")
                 created += 1
             else:
                 uuid = by_url[url]
-                api_request(
-                    "PUT",
-                    f"/watch/{uuid}",
-                    api_key,
-                    {
-                        "notification_urls": w["notification_urls"],
-                        "notification_title": w["notification_title"],
-                        "notification_body": w["notification_body"],
-                    },
-                )
-                print(f"Synced notifications [{uuid}]: {w['title']}")
+                api_request("PUT", f"/watch/{uuid}", api_key, put_payload)
+                print(f"Synced watch [{uuid}]: {w['title']}")
                 synced += 1
 
         print(
             f"Seeded/verified {len(desired)} UK RTX 5090 watches "
-            f"(created={created}, synced={synced}, deleted_samples={deleted})."
+            f"(created={created}, synced={synced}, deleted_obsolete={deleted})."
         )
         while True:
             time.sleep(86400)
