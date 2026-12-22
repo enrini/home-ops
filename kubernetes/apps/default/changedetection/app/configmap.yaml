@@ -1,0 +1,257 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: changedetection-seed
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled
+data:
+  seed.py: |-
+    import json
+    import os
+    import sys
+    import time
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+
+    API_BASE = "http://127.0.0.1:5000/api/v1"
+    DATASTORE_FILE = "/datastore/url-watches.json"
+    SAMPLE_URLS = {
+        "https://news.ycombinator.com",
+        "https://changedetection.io/CHANGELOG.txt",
+    }
+
+    NV_MARKETPLACE_URL = (
+        "https://marketplace.nvidia.com/en-gb/consumer/graphics-cards/"
+        "?locale=en-gb&page=1&limit=12&gpu=RTX%205090&manufacturer=NVIDIA"
+    )
+
+    J_TITLE = "{{" + " watch_title " + "}}"
+    J_URL = "{{" + " watch_url " + "}}"
+    J_DIFF = "{{" + " diff_added " + "}}"
+    J_SNAP = "{{" + " current_snapshot " + "}}"
+
+    PRICE_RE = r"£\s*(?:1,?[789]\d{2}|2,?0\d{2}|2,?100)(?:\.\d{2})?(?!\d)"
+    NO_OTHER_GPU_PRICE = r"(?:(?!£\s*[1-9],?\d{3})[\s\S]){0,350}?"
+    CTA_RE = r"(?:add to basket|add to cart|buy now)"
+    CARD_PRICE_IN_STOCK_REGEX = (
+        f"/{PRICE_RE}{NO_OTHER_GPU_PRICE}{CTA_RE}"
+        f"|{CTA_RE}{NO_OTHER_GPU_PRICE}{PRICE_RE}/is"
+    )
+
+    def build_pushover_url(user_key: str, token: str, target_url: str, url_title: str) -> str:
+        qs = urllib.parse.urlencode(
+            {
+                "priority": "1",
+                "url": target_url,
+                "url_title": url_title,
+            },
+            quote_via=urllib.parse.quote,
+        )
+        return f"pover://{user_key}@{token}/?{qs}"
+
+    def get_watches_config(user_key: str, token: str) -> list[dict]:
+        std_body = f"{J_TITLE}\n{J_URL}\n\n{J_DIFF}"
+        std_title = f"RTX 5090 Alert: {J_TITLE}"
+        watches = [
+            {
+                "url": "https://api.store.nvidia.com/partner/v1/feinventory?status=1&skus=NVGFT590&locale=en-gb",
+                "title": "NVIDIA UK API - RTX 5090 Founders Edition (£1,799)",
+                "fetch_backend": "html_requests",
+                "time_between_check": {"weeks": 0, "days": 0, "hours": 0, "minutes": 0, "seconds": 45},
+                "trigger_text": [r'/"is_active"\s*:\s*"?true"?/i'],
+                "click_url": NV_MARKETPLACE_URL,
+                "click_title": "Buy RTX 5090 FE",
+                "notification_title": "RTX 5090 FE LIVE (NVIDIA UK API)",
+                "notification_body": f"NVIDIA UK FE API active!\n{NV_MARKETPLACE_URL}\n\n{J_SNAP}",
+            },
+            {
+                "url": NV_MARKETPLACE_URL,
+                "title": "NVIDIA Marketplace UK - RTX 5090 Founders Edition (£1,799)",
+                "fetch_backend": "html_webdriver",
+                "time_between_check": {"weeks": 0, "days": 0, "hours": 0, "minutes": 1, "seconds": 0},
+                "trigger_text": ["/buy now|add to cart|add to basket/i"],
+                "click_url": NV_MARKETPLACE_URL,
+                "click_title": "Open NVIDIA UK FE",
+                "notification_title": std_title,
+                "notification_body": std_body,
+            },
+            {
+                "url": "https://www.scan.co.uk/shop/computer-hardware/gpu-nvidia-gaming/geforce-rtx-5090-graphics-cards",
+                "title": "Scan UK - RTX 5090 (<= £2,100 In-Stock)",
+                "fetch_backend": "html_webdriver",
+                "time_between_check": {"weeks": 0, "days": 0, "hours": 0, "minutes": 1, "seconds": 5},
+                "trigger_text": [CARD_PRICE_IN_STOCK_REGEX],
+                "click_title": "Open Scan UK 5090",
+                "notification_title": std_title,
+                "notification_body": std_body,
+            },
+            {
+                "url": "https://www.overclockers.co.uk/pc-components/graphics-cards/nvidia/rtx-5090?sort=price_asc",
+                "title": "Overclockers UK - RTX 5090 (<= £2,100 In-Stock)",
+                "fetch_backend": "html_webdriver",
+                "time_between_check": {"weeks": 0, "days": 0, "hours": 0, "minutes": 1, "seconds": 12},
+                "trigger_text": [CARD_PRICE_IN_STOCK_REGEX],
+                "click_title": "Open Overclockers 5090",
+                "notification_title": std_title,
+                "notification_body": std_body,
+            },
+            {
+                "url": "https://www.amazon.co.uk/s?k=%22RTX+5090%22&i=computers&rh=n%3A430500031%2Cp_6%3AA3P5ROKL5A1OLE%2Cp_36%3A170000-210000&s=price-asc-rank",
+                "title": "Amazon UK (1st-Party) - RTX 5090 (£1,700-£2,100)",
+                "fetch_backend": "html_webdriver",
+                "time_between_check": {"weeks": 0, "days": 0, "hours": 0, "minutes": 1, "seconds": 18},
+                "trigger_text": [r"/(?=.*rtx\s*5090)[\s\S]*?£\s*(1,?[789]\d{2}|2,?0\d{2}|2,?100)(\.\d{2})?(?!\d)/i"],
+                "click_title": "Open Amazon UK 5090",
+                "notification_title": std_title,
+                "notification_body": std_body,
+            },
+            {
+                "url": "https://www.cclonline.com/pc-components/graphics-cards/filter/t:rtx-5090/",
+                "title": "CCL Online - RTX 5090 (<= £2,100 In-Stock)",
+                "fetch_backend": "html_webdriver",
+                "time_between_check": {"weeks": 0, "days": 0, "hours": 0, "minutes": 1, "seconds": 24},
+                "trigger_text": [CARD_PRICE_IN_STOCK_REGEX],
+                "click_title": "Open CCL Online 5090",
+                "notification_title": std_title,
+                "notification_body": std_body,
+            },
+            {
+                "url": "https://www.awd-it.co.uk/components/graphics-cards/nvidia-geforce-rtx-5090-graphics-cards.html?product_list_order=price",
+                "title": "AWD-IT - RTX 5090 (<= £2,100 In-Stock)",
+                "fetch_backend": "html_webdriver",
+                "time_between_check": {"weeks": 0, "days": 0, "hours": 0, "minutes": 1, "seconds": 27},
+                "trigger_text": [CARD_PRICE_IN_STOCK_REGEX],
+                "click_title": "Open AWD-IT 5090",
+                "notification_title": std_title,
+                "notification_body": std_body,
+            },
+            {
+                "url": "https://www.currys.co.uk/computing/components-and-upgrades/graphics-cards?q=rtx%205090",
+                "title": "Currys UK - RTX 5090 (<= £2,100 In-Stock)",
+                "fetch_backend": "html_webdriver",
+                "time_between_check": {"weeks": 0, "days": 0, "hours": 0, "minutes": 1, "seconds": 30},
+                "trigger_text": [CARD_PRICE_IN_STOCK_REGEX],
+                "click_title": "Open Currys 5090",
+                "notification_title": std_title,
+                "notification_body": std_body,
+            },
+        ]
+
+        for w in watches:
+            click_url = w.pop("click_url", w["url"])
+            click_title = w.pop("click_title", "Open Store Page")
+            w["notification_urls"] = [build_pushover_url(user_key, token, click_url, click_title)]
+        return watches
+
+    def api_request(method: str, path: str, api_key: str, payload: dict | None = None):
+        data = None
+        headers = {"x-api-key": api_key}
+        if payload is not None:
+            data = json.dumps(payload).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+        req = urllib.request.Request(f"{API_BASE}{path}", data=data, headers=headers, method=method)
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+            return resp.status, (json.loads(raw) if raw.strip() else {})
+
+    def wait_for_api_key(timeout: int = 180) -> str:
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if os.path.exists(DATASTORE_FILE):
+                try:
+                    with open(DATASTORE_FILE, "r", encoding="utf-8") as fh:
+                        data = json.load(fh)
+                    token = data.get("settings", {}).get("application", {}).get("api_access_token")
+                    if token:
+                        return str(token)
+                except Exception as exc:
+                    print(f"Waiting for datastore JSON ({exc})...")
+            time.sleep(2)
+        raise RuntimeError(f"Timed out waiting for api_access_token in {DATASTORE_FILE}")
+
+    def wait_for_api_ready(api_key: str, timeout: int = 120) -> dict:
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            try:
+                status, data = api_request("GET", "/watch", api_key)
+                if status == 200 and isinstance(data, dict):
+                    return data
+            except Exception as exc:
+                print(f"Waiting for changedetection API ({exc})...")
+            time.sleep(2)
+        raise RuntimeError("Timed out waiting for changedetection REST API")
+
+    def main() -> int:
+        user_key = os.environ.get("PUSHOVER_USER_KEY", "").strip()
+        token = os.environ.get("PUSHOVER_TOKEN", "").strip()
+        if not user_key or not token:
+            print("ERROR: PUSHOVER_USER_KEY or PUSHOVER_TOKEN is missing", file=sys.stderr)
+            return 1
+
+        api_key = wait_for_api_key()
+        existing = wait_for_api_ready(api_key)
+
+        deleted = 0
+        by_url: dict[str, str] = {}
+        for uuid, info in existing.items():
+            url = str(info.get("url", "")).strip()
+            if url.rstrip("/") in SAMPLE_URLS:
+                try:
+                    api_request("DELETE", f"/watch/{uuid}", api_key)
+                    print(f"Deleted default sample watch: {url}")
+                    deleted += 1
+                except urllib.error.HTTPError as exc:
+                    print(f"WARN: failed deleting sample watch {uuid} ({exc.code})")
+            elif url:
+                by_url[url] = uuid
+
+        desired = get_watches_config(user_key, token)
+        created = 0
+        synced = 0
+        for w in desired:
+            url = w["url"]
+            if url not in by_url:
+                status, resp = api_request("POST", "/watch", api_key, {"url": url, "title": w["title"]})
+                uuid = resp.get("uuid")
+                if not uuid:
+                    raise RuntimeError(f"POST /watch for {w['title']} did not return uuid (status={status})")
+                put_payload = {
+                    "title": w["title"],
+                    "fetch_backend": w["fetch_backend"],
+                    "time_between_check": w["time_between_check"],
+                    "time_between_check_use_default": False,
+                    "trigger_text": w["trigger_text"],
+                    "notification_urls": w["notification_urls"],
+                    "notification_title": w["notification_title"],
+                    "notification_body": w["notification_body"],
+                    "notification_muted": False,
+                }
+                api_request("PUT", f"/watch/{uuid}", api_key, put_payload)
+                print(f"Created watch [{uuid}]: {w['title']}")
+                created += 1
+            else:
+                uuid = by_url[url]
+                api_request(
+                    "PUT",
+                    f"/watch/{uuid}",
+                    api_key,
+                    {
+                        "notification_urls": w["notification_urls"],
+                        "notification_title": w["notification_title"],
+                        "notification_body": w["notification_body"],
+                    },
+                )
+                print(f"Synced notifications [{uuid}]: {w['title']}")
+                synced += 1
+
+        print(
+            f"Seeded/verified {len(desired)} UK RTX 5090 watches "
+            f"(created={created}, synced={synced}, deleted_samples={deleted})."
+        )
+        while True:
+            time.sleep(86400)
+
+    if __name__ == "__main__":
+        raise SystemExit(main())

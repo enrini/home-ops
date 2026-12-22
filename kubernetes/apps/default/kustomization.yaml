@@ -8,4 +8,5 @@ components:
 
 resources:
   - ./namespace.yaml
+  - ./changedetection/ks.yaml
   - ./echo/ks.yaml
