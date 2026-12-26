@@ -19,7 +19,7 @@ spec:
           init-env:
             image:
               repository: ghcr.io/silo-server/silo-server
-              tag: latest@sha256:522e2953b4fbb93940e0e21a4708332eb3ad46f5f2483dad1f480dae72dfb578
+              tag: latest@sha256:321f1c91a22aed3752ac33b8902b6a978e7cb66f9fc0a9f05a2fd8c066addc15
             command:
               - /usr/local/bin/node
               - -e
@@ -104,7 +104,7 @@ spec:
           app:
             image:
               repository: ghcr.io/silo-server/silo-server
-              tag: latest@sha256:522e2953b4fbb93940e0e21a4708332eb3ad46f5f2483dad1f480dae72dfb578
+              tag: latest@sha256:321f1c91a22aed3752ac33b8902b6a978e7cb66f9fc0a9f05a2fd8c066addc15
             command:
               - /usr/local/bin/silo
             env:
