@@ -19,7 +19,7 @@ spec:
           init-config:
             image:
               repository: ghcr.io/home-operations/bazarr
-              tag: 1.6.2
+              tag: 1.6.3
             command:
               - /usr/local/bin/python
               - -c
@@ -77,7 +77,7 @@ spec:
           app:
             image:
               repository: ghcr.io/home-operations/bazarr
-              tag: 1.6.2
+              tag: 1.6.3
             env:
               TZ: Europe/London
               BAZARR__PORT: &port 6767
