@@ -9,6 +9,7 @@ data:
   seed.py: |-
     import json
     import os
+    import re
     import sys
     import time
     import urllib.error
@@ -16,9 +17,37 @@ data:
     import urllib.request
 
     API_BASE = "http://127.0.0.1:5000/api/v1"
+    DATASTORE_DIR = "/datastore"
     DATASTORE_FILES = (
         "/datastore/changedetection.json",
         "/datastore/url-watches.json",
+    )
+    BACKOFF_STATE_PATH = "/datastore/backoff-state.json"
+    HEARTBEAT_PATH = "/tmp/watchdog_heartbeat"
+    WATCHDOG_POLL_SECONDS = 10
+    INITIAL_PAUSE_SECONDS = 3600
+    MAX_PAUSE_SECONDS = 86400
+    INTERVAL_MULTIPLIER = 1.25
+    MIN_INTERVAL_STEP_SECONDS = 15
+    MAX_INTERVAL_SECONDS = 900
+    MAX_SNIPPET_BYTES = 16384
+
+    BLOCK_ERROR_RE = re.compile(
+        r"\b(?:403|429)\b|access denied|too many requests|forbidden",
+        re.IGNORECASE,
+    )
+    BOT_BLOCK_SUBSTRINGS = (
+        "sorry, you have been blocked",
+        "attention required! | cloudflare",
+        "checking if the site connection is secure",
+        "enable javascript and cookies to continue",
+        "verify you are human by completing the action below",
+        "please stand by, while we are checking your browser",
+        "ddos protection by cloudflare",
+        "access to this page has been denied",
+        "pardon our interruption",
+        "sorry, we just need to make sure you're not a robot",
+        "enter the characters you see below",
     )
 
     PRUNE_URLS = {
@@ -221,6 +250,338 @@ data:
             time.sleep(2)
         raise RuntimeError("Timed out waiting for changedetection REST API")
 
+    def interval_to_seconds(tbc: dict | None) -> int:
+        if not isinstance(tbc, dict):
+            return 0
+        return (
+            int(tbc.get("weeks") or 0) * 604800
+            + int(tbc.get("days") or 0) * 86400
+            + int(tbc.get("hours") or 0) * 3600
+            + int(tbc.get("minutes") or 0) * 60
+            + int(tbc.get("seconds") or 0)
+        )
+
+    def seconds_to_interval(total: int) -> dict:
+        total = max(0, int(total))
+        hours, rem = divmod(total, 3600)
+        minutes, seconds = divmod(rem, 60)
+        return {
+            "weeks": 0,
+            "days": 0,
+            "hours": hours,
+            "minutes": minutes,
+            "seconds": seconds,
+        }
+
+    def compute_next_interval(current_seconds: int) -> int:
+        current_seconds = max(0, int(current_seconds))
+        if current_seconds >= MAX_INTERVAL_SECONDS:
+            return current_seconds
+        return min(
+            MAX_INTERVAL_SECONDS,
+            max(
+                current_seconds + MIN_INTERVAL_STEP_SECONDS,
+                round(current_seconds * INTERVAL_MULTIPLIER),
+            ),
+        )
+
+    def compute_pause_seconds(consecutive_blocks: int) -> int:
+        return min(
+            MAX_PAUSE_SECONDS,
+            INITIAL_PAUSE_SECONDS * (2 ** max(0, int(consecutive_blocks) - 1)),
+        )
+
+    def touch_heartbeat() -> None:
+        tmp_path = f"{HEARTBEAT_PATH}.tmp"
+        try:
+            with open(tmp_path, "w", encoding="utf-8") as fh:
+                fh.write(str(time.time()))
+            os.replace(tmp_path, HEARTBEAT_PATH)
+        except Exception as exc:
+            print(f"[watchdog] WARN: failed updating heartbeat file: {exc}", file=sys.stderr)
+
+    def load_state() -> dict:
+        if not os.path.exists(BACKOFF_STATE_PATH):
+            return {"version": 1, "watches": {}}
+        try:
+            with open(BACKOFF_STATE_PATH, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+            if isinstance(data, dict) and isinstance(data.get("watches"), dict):
+                return {"version": 1, "watches": data["watches"]}
+            print(
+                f"[watchdog] WARN: unexpected schema in {BACKOFF_STATE_PATH}; resetting state",
+                file=sys.stderr,
+            )
+        except Exception as exc:
+            print(
+                f"[watchdog] WARN: failed reading {BACKOFF_STATE_PATH} ({exc}); resetting state",
+                file=sys.stderr,
+            )
+        return {"version": 1, "watches": {}}
+
+    def save_state(state: dict) -> None:
+        parent = os.path.dirname(BACKOFF_STATE_PATH)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        tmp_path = f"{BACKOFF_STATE_PATH}.tmp"
+        with open(tmp_path, "w", encoding="utf-8") as fh:
+            json.dump(state, fh, indent=2, sort_keys=True)
+            fh.write("\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_path, BACKOFF_STATE_PATH)
+
+    def matches_bot_block_text(text: str) -> str | None:
+        if not text:
+            return None
+        lowered = text.lower()
+        for marker in BOT_BLOCK_SUBSTRINGS:
+            if marker in lowered:
+                return marker
+        if "cloudflare ray id" in lowered and any(
+            m in lowered for m in ("you have been blocked", "unable to access", "just a moment")
+        ):
+            return "cloudflare ray id block"
+        if (
+            "just a moment" in lowered
+            and len(text.strip()) < 4000
+            and any(m in lowered for m in ("cloudflare", "verify you are human", "enable javascript"))
+        ):
+            return "cloudflare just a moment challenge"
+        return None
+
+    def read_snippet_file(path: str, max_bytes: int = MAX_SNIPPET_BYTES) -> str:
+        try:
+            with open(path, "r", encoding="utf-8", errors="replace") as fh:
+                return fh.read(max_bytes)
+        except OSError:
+            return ""
+
+    def read_watch_json_status(uuid: str) -> int | None:
+        watch_path = os.path.join(DATASTORE_DIR, uuid, "watch.json")
+        try:
+            with open(watch_path, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+            status = data.get("last_check_status")
+            if isinstance(status, int) and not isinstance(status, bool):
+                return status
+        except Exception:
+            return None
+        return None
+
+    def fetch_latest_history(uuid: str, api_key: str, max_bytes: int = MAX_SNIPPET_BYTES) -> str:
+        req = urllib.request.Request(
+            f"{API_BASE}/watch/{uuid}/history/latest",
+            headers={"x-api-key": api_key},
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                return resp.read(max_bytes).decode("utf-8", errors="replace")
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return ""
+            print(f"[watchdog] WARN: history fetch for {uuid} returned HTTP {exc.code}", file=sys.stderr)
+            return ""
+        except Exception as exc:
+            print(f"[watchdog] WARN: history fetch for {uuid} failed ({exc})", file=sys.stderr)
+            return ""
+
+    def detect_block(uuid: str, watch_api: dict, api_key: str) -> tuple[bool, str | None]:
+        disk_status = read_watch_json_status(uuid)
+        if disk_status in (403, 429):
+            return True, f"HTTP {disk_status}"
+
+        last_error = watch_api.get("last_error")
+        if isinstance(last_error, str) and last_error.strip():
+            err_text = last_error.strip()
+            if BLOCK_ERROR_RE.search(err_text):
+                return True, f"last_error: {err_text[:120]}"
+            err_file_text = read_snippet_file(os.path.join(DATASTORE_DIR, uuid, "last-error.txt"))
+            marker = matches_bot_block_text(err_file_text)
+            if marker:
+                return True, f"last-error.txt: {marker}"
+            return False, None
+
+        snapshot_text = fetch_latest_history(uuid, api_key)
+        marker = matches_bot_block_text(snapshot_text)
+        if marker:
+            return True, f"snapshot: {marker}"
+        return False, None
+
+    def process_watchdog_tick(
+        api_key: str,
+        state: dict,
+        now: float,
+        seen_checked_in_mem: dict[str, int],
+    ) -> bool:
+        status, watches_index = api_request("GET", "/watch", api_key)
+        if status != 200 or not isinstance(watches_index, dict):
+            return False
+
+        dirty = False
+        state_watches = state["watches"]
+
+        live_uuids = set(watches_index.keys())
+        for stale_uuid in [u for u in list(state_watches.keys()) if u not in live_uuids]:
+            del state_watches[stale_uuid]
+            seen_checked_in_mem.pop(stale_uuid, None)
+            dirty = True
+
+        for uuid in sorted(live_uuids):
+            try:
+                w_status, watch = api_request("GET", f"/watch/{uuid}", api_key)
+                if w_status != 200 or not isinstance(watch, dict):
+                    continue
+            except Exception as exc:
+                print(f"[watchdog] WARN: failed fetching watch {uuid} ({exc})", file=sys.stderr)
+                continue
+
+            entry = state_watches.get(uuid)
+            title = str(watch.get("title") or uuid)
+            url = str(watch.get("url") or "")
+            is_paused = bool(watch.get("paused", False))
+            last_checked = int(watch.get("last_checked") or 0)
+
+            if entry and entry.get("paused_by_watchdog"):
+                paused_until = float(entry.get("paused_until") or 0.0)
+                if not is_paused and now < paused_until:
+                    entry["paused_by_watchdog"] = False
+                    entry["paused_until"] = None
+                    entry["pending_resume_interval_seconds"] = None
+                    print(f"[watchdog] MANUAL UNPAUSE [{title}] ({uuid}) -> cancelled active pause timer")
+                    dirty = True
+                elif now >= paused_until:
+                    cur_sec = interval_to_seconds(watch.get("time_between_check"))
+                    perm_sec = int(entry.get("permanent_interval_seconds") or 0)
+                    resume_sec = max(cur_sec, perm_sec)
+                    payload: dict = {}
+                    if is_paused:
+                        payload["paused"] = False
+                    if resume_sec > cur_sec or is_paused:
+                        payload["time_between_check"] = seconds_to_interval(resume_sec)
+                        payload["time_between_check_use_default"] = False
+                    if payload:
+                        api_request("PUT", f"/watch/{uuid}", api_key, payload)
+                    entry["paused_by_watchdog"] = False
+                    entry["paused_until"] = None
+                    entry["pending_resume_interval_seconds"] = None
+                    print(
+                        f"[watchdog] RESUMED [{title}] ({uuid}) "
+                        f"interval={resume_sec}s consecutive_blocks={entry.get('consecutive_blocks', 0)}"
+                    )
+                    dirty = True
+                continue
+
+            last_handled = int((entry or {}).get("last_handled_checked") or 0)
+            last_seen = max(last_handled, seen_checked_in_mem.get(uuid, 0))
+            if last_checked <= last_seen:
+                continue
+
+            blocked, reason = detect_block(uuid, watch, api_key)
+            seen_checked_in_mem[uuid] = last_checked
+
+            if not blocked:
+                if entry and entry.get("in_block_incident"):
+                    entry["in_block_incident"] = False
+                    entry["consecutive_blocks"] = 0
+                    entry["last_handled_checked"] = last_checked
+                    entry["last_block_reason"] = None
+                    print(
+                        f"[watchdog] RECOVERED [{title}] ({uuid}) -> "
+                        f"reset consecutive block counter; keeping permanent interval "
+                        f"{entry.get('permanent_interval_seconds')}s"
+                    )
+                    dirty = True
+                elif entry:
+                    entry["last_handled_checked"] = last_checked
+                continue
+
+            if entry is None:
+                entry = {
+                    "url": url,
+                    "title": title,
+                    "in_block_incident": False,
+                    "consecutive_blocks": 0,
+                    "permanent_interval_seconds": interval_to_seconds(watch.get("time_between_check")),
+                    "pending_resume_interval_seconds": None,
+                    "paused_by_watchdog": False,
+                    "paused_at": None,
+                    "paused_until": None,
+                    "last_handled_checked": 0,
+                    "last_block_reason": None,
+                }
+                state_watches[uuid] = entry
+
+            entry["url"] = url
+            entry["title"] = title
+            entry["last_handled_checked"] = last_checked
+            entry["last_block_reason"] = reason
+
+            if is_paused:
+                print(
+                    f"[watchdog] BLOCKED [{title}] ({uuid}) reason={reason} "
+                    f"(already manually paused; not taking ownership)"
+                )
+                dirty = True
+                continue
+
+            if not entry.get("in_block_incident"):
+                cur_sec = max(
+                    interval_to_seconds(watch.get("time_between_check")),
+                    int(entry.get("permanent_interval_seconds") or 0),
+                )
+                next_sec = compute_next_interval(cur_sec)
+                pause_sec = compute_pause_seconds(1)
+                api_request("PUT", f"/watch/{uuid}", api_key, {"paused": True})
+                entry["in_block_incident"] = True
+                entry["consecutive_blocks"] = 1
+                entry["permanent_interval_seconds"] = next_sec
+                entry["pending_resume_interval_seconds"] = next_sec
+                entry["paused_by_watchdog"] = True
+                entry["paused_at"] = now
+                entry["paused_until"] = now + pause_sec
+                print(
+                    f"[watchdog] BLOCKED [{title}] ({uuid}) reason={reason} -> "
+                    f"pausing {pause_sec}s; interval will increase {cur_sec}s -> {next_sec}s on resume"
+                )
+                dirty = True
+            else:
+                consecutive = int(entry.get("consecutive_blocks") or 1) + 1
+                pause_sec = compute_pause_seconds(consecutive)
+                perm_sec = int(entry.get("permanent_interval_seconds") or 0)
+                api_request("PUT", f"/watch/{uuid}", api_key, {"paused": True})
+                entry["consecutive_blocks"] = consecutive
+                entry["paused_by_watchdog"] = True
+                entry["paused_at"] = now
+                entry["paused_until"] = now + pause_sec
+                print(
+                    f"[watchdog] STILL BLOCKED [{title}] ({uuid}) reason={reason} "
+                    f"consecutive=#{consecutive} -> pausing {pause_sec}s; "
+                    f"permanent interval unchanged at {perm_sec}s"
+                )
+                dirty = True
+
+        if dirty:
+            save_state(state)
+        return dirty
+
+    def watchdog_loop(api_key: str, state: dict) -> None:
+        seen_checked_in_mem: dict[str, int] = {}
+        print(
+            f"[watchdog] Starting adaptive backoff loop "
+            f"(poll={WATCHDOG_POLL_SECONDS}s, initial_pause={INITIAL_PAUSE_SECONDS}s, "
+            f"max_pause={MAX_PAUSE_SECONDS}s, max_interval={MAX_INTERVAL_SECONDS}s)."
+        )
+        while True:
+            try:
+                process_watchdog_tick(api_key, state, time.time(), seen_checked_in_mem)
+            except Exception as exc:
+                print(f"[watchdog] ERROR in tick: {exc}", file=sys.stderr)
+            finally:
+                touch_heartbeat()
+            time.sleep(WATCHDOG_POLL_SECONDS)
+
     def main() -> int:
         user_key = os.environ.get("PUSHOVER_USER_KEY", "").strip()
         token = os.environ.get("PUSHOVER_TOKEN", "").strip()
@@ -228,8 +589,11 @@ data:
             print("ERROR: PUSHOVER_USER_KEY or PUSHOVER_TOKEN is missing", file=sys.stderr)
             return 1
 
+        touch_heartbeat()
         api_key = wait_for_api_key()
         existing = wait_for_api_ready(api_key)
+        state = load_state()
+        state_dirty = False
 
         deleted = 0
         by_url: dict[str, str] = {}
@@ -240,6 +604,9 @@ data:
                     api_request("DELETE", f"/watch/{uuid}", api_key)
                     print(f"Deleted obsolete watch: {url}")
                     deleted += 1
+                    if uuid in state["watches"]:
+                        del state["watches"][uuid]
+                        state_dirty = True
                 except urllib.error.HTTPError as exc:
                     print(f"WARN: failed deleting watch {uuid} ({exc.code})")
             elif url:
@@ -250,19 +617,20 @@ data:
         synced = 0
         for w in desired:
             url = w["url"]
-            put_payload = {
-                "title": w["title"],
-                "fetch_backend": w["fetch_backend"],
-                "headers": DEFAULT_HEADERS,
-                "time_between_check": w["time_between_check"],
-                "time_between_check_use_default": False,
-                "trigger_text": w["trigger_text"],
-                "notification_urls": w["notification_urls"],
-                "notification_title": w["notification_title"],
-                "notification_body": w["notification_body"],
-                "notification_muted": False,
-            }
+            baseline_sec = interval_to_seconds(w["time_between_check"])
             if url not in by_url:
+                put_payload = {
+                    "title": w["title"],
+                    "fetch_backend": w["fetch_backend"],
+                    "headers": DEFAULT_HEADERS,
+                    "time_between_check": seconds_to_interval(baseline_sec),
+                    "time_between_check_use_default": False,
+                    "trigger_text": w["trigger_text"],
+                    "notification_urls": w["notification_urls"],
+                    "notification_title": w["notification_title"],
+                    "notification_body": w["notification_body"],
+                    "notification_muted": False,
+                }
                 status, resp = api_request("POST", "/watch", api_key, {"url": url, "title": w["title"]})
                 uuid = resp.get("uuid")
                 if not uuid:
@@ -272,16 +640,39 @@ data:
                 created += 1
             else:
                 uuid = by_url[url]
+                persisted_sec = int(state["watches"].get(uuid, {}).get("permanent_interval_seconds") or 0)
+                effective_sec = max(baseline_sec, persisted_sec)
+                put_payload = {
+                    "title": w["title"],
+                    "fetch_backend": w["fetch_backend"],
+                    "headers": DEFAULT_HEADERS,
+                    "time_between_check": seconds_to_interval(effective_sec),
+                    "time_between_check_use_default": False,
+                    "trigger_text": w["trigger_text"],
+                    "notification_urls": w["notification_urls"],
+                    "notification_title": w["notification_title"],
+                    "notification_body": w["notification_body"],
+                    "notification_muted": False,
+                }
                 api_request("PUT", f"/watch/{uuid}", api_key, put_payload)
-                print(f"Synced watch [{uuid}]: {w['title']}")
+                if effective_sec > baseline_sec:
+                    print(
+                        f"Synced watch [{uuid}]: {w['title']} "
+                        f"(preserved backed-off interval {effective_sec}s > baseline {baseline_sec}s)"
+                    )
+                else:
+                    print(f"Synced watch [{uuid}]: {w['title']}")
                 synced += 1
+
+        if state_dirty:
+            save_state(state)
 
         print(
             f"Seeded/verified {len(desired)} UK RTX 5090 watches "
             f"(created={created}, synced={synced}, deleted_obsolete={deleted})."
         )
-        while True:
-            time.sleep(86400)
+        watchdog_loop(api_key, state)
+        return 0
 
     if __name__ == "__main__":
         raise SystemExit(main())

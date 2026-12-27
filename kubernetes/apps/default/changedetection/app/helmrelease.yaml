@@ -88,6 +88,20 @@ spec:
             envFrom:
               - secretRef:
                   name: changedetection-secret
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command:
+                      - python3
+                      - -c
+                      - import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/watchdog_heartbeat')<180 else 1)
+                  initialDelaySeconds: 60
+                  periodSeconds: 60
+                  timeoutSeconds: 5
+                  failureThreshold: 3
             resources:
               requests:
                 cpu: 5m
@@ -163,7 +177,6 @@ spec:
               - path: /datastore
             reconciler:
               - path: /datastore
-                readOnly: true
       shm:
         type: emptyDir
         medium: Memory
