@@ -19,7 +19,7 @@ spec:
           app:
             image:
               repository: ghcr.io/dgtlmoon/changedetection.io
-              tag: 0.71.4
+              tag: 0.71.5
             env:
               TZ: Europe/London
               PORT: &port 5000
@@ -78,7 +78,7 @@ spec:
           reconciler:
             image:
               repository: ghcr.io/dgtlmoon/changedetection.io
-              tag: 0.71.4
+              tag: 0.71.5
             command:
               - python3
               - -u
@@ -102,7 +102,7 @@ spec:
           app:
             image:
               repository: ghcr.io/dgtlmoon/changedetection.io
-              tag: 0.71.4
+              tag: 0.71.5
             command:
               - python3
               - -u
