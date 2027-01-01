@@ -58,7 +58,7 @@ spec:
             runAsGroup: 100
           containers:
             - name: sync
-              image: ghcr.io/cross-seed/cross-seed:6.13.9
+              image: ghcr.io/cross-seed/cross-seed:6.13.11
               command:
                 - node
                 - -e
