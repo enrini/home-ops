@@ -61,7 +61,7 @@ spec:
           - 568
       initContainers:
         - name: init-node-key
-          image: ghcr.io/silo-server/silo-server:latest@sha256:522e2953b4fbb93940e0e21a4708332eb3ad46f5f2483dad1f480dae72dfb578
+          image: ghcr.io/silo-server/silo-server:latest@sha256:965b4e0486d0abc92c54b269ea08b80ab8e76482b7c05e3fb0ff0b4478774fc5
           command:
             - /usr/local/bin/node
             - -e
@@ -108,7 +108,7 @@ spec:
               mountPath: /run/silo
       containers:
         - name: transcode
-          image: ghcr.io/silo-server/silo-server:latest@sha256:522e2953b4fbb93940e0e21a4708332eb3ad46f5f2483dad1f480dae72dfb578
+          image: ghcr.io/silo-server/silo-server:latest@sha256:965b4e0486d0abc92c54b269ea08b80ab8e76482b7c05e3fb0ff0b4478774fc5
           command:
             - /usr/local/bin/silo
           ports:
