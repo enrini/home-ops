@@ -17,7 +17,7 @@ spec:
           sync-indexers:
             image:
               repository: ghcr.io/cross-seed/cross-seed
-              tag: 6.13.9
+              tag: 6.13.11
             command:
               - node
               - -e
@@ -67,7 +67,7 @@ spec:
           app:
             image:
               repository: ghcr.io/cross-seed/cross-seed
-              tag: 6.13.9
+              tag: 6.13.11
             args:
               - daemon
             env:
